@@ -1,0 +1,356 @@
+[
+  {
+    "id": "01_christmas_2x6",
+    "name": "Christmas 2x6",
+    "name_th": "คริสต์มาส 2×6 (4 รูป)",
+    "canvas_w": 600,
+    "canvas_h": 1800,
+    "overlay_file": "01_christmas_2x6.png",
+    "preview_url": "/static/frames/01_christmas_2x6.png",
+    "slots": [
+      {
+        "x": 46,
+        "y": 132,
+        "w": 508,
+        "h": 336
+      },
+      {
+        "x": 46,
+        "y": 492,
+        "w": 508,
+        "h": 336
+      },
+      {
+        "x": 46,
+        "y": 852,
+        "w": 508,
+        "h": 336
+      },
+      {
+        "x": 46,
+        "y": 1212,
+        "w": 508,
+        "h": 336
+      }
+    ],
+    "accent_color": "#B83B4A"
+  },
+  {
+    "id": "02_winter_4x6",
+    "name": "Winter 4x6",
+    "name_th": "วินเทอร์ 4×6 (4 รูป)",
+    "canvas_w": 1200,
+    "canvas_h": 1800,
+    "overlay_file": "02_winter_4x6.png",
+    "preview_url": "/static/frames/02_winter_4x6.png",
+    "slots": [
+      {
+        "x": 72,
+        "y": 255,
+        "w": 508,
+        "h": 480
+      },
+      {
+        "x": 636,
+        "y": 182,
+        "w": 492,
+        "h": 628
+      },
+      {
+        "x": 72,
+        "y": 874,
+        "w": 496,
+        "h": 676
+      },
+      {
+        "x": 636,
+        "y": 874,
+        "w": 492,
+        "h": 676
+      }
+    ],
+    "accent_color": "#6094CA"
+  },
+  {
+    "id": "03_newyear_2x6",
+    "name": "New Year 2x6",
+    "name_th": "ปีใหม่ 2×6 (4 รูป)",
+    "canvas_w": 600,
+    "canvas_h": 1800,
+    "overlay_file": "03_newyear_2x6.png",
+    "preview_url": "/static/frames/03_newyear_2x6.png",
+    "slots": [
+      {
+        "x": 50,
+        "y": 73,
+        "w": 500,
+        "h": 324
+      },
+      {
+        "x": 50,
+        "y": 423,
+        "w": 500,
+        "h": 324
+      },
+      {
+        "x": 50,
+        "y": 773,
+        "w": 500,
+        "h": 324
+      },
+      {
+        "x": 50,
+        "y": 1123,
+        "w": 500,
+        "h": 324
+      }
+    ],
+    "accent_color": "#357278"
+  },
+  {
+    "id": "04_nye_plaid_4x6",
+    "name": "New Year's Eve 4x6",
+    "name_th": "New Year's Eve 4×6 (4 รูป)",
+    "canvas_w": 1200,
+    "canvas_h": 1800,
+    "overlay_file": "04_nye_plaid_4x6.png",
+    "preview_url": "/static/frames/04_nye_plaid_4x6.png",
+    "slots": [
+      {
+        "x": 124,
+        "y": 219,
+        "w": 416,
+        "h": 392
+      },
+      {
+        "x": 660,
+        "y": 219,
+        "w": 416,
+        "h": 392
+      },
+      {
+        "x": 124,
+        "y": 769,
+        "w": 416,
+        "h": 392
+      },
+      {
+        "x": 660,
+        "y": 769,
+        "w": 416,
+        "h": 392
+      }
+    ],
+    "accent_color": "#18243A"
+  },
+  {
+    "id": "05_pink_4x6",
+    "name": "Soft Pink 4x6",
+    "name_th": "ชมพูหวาน 4×6 (4 รูป)",
+    "canvas_w": 1200,
+    "canvas_h": 1800,
+    "overlay_file": "05_pink_4x6.png",
+    "preview_url": "/static/frames/05_pink_4x6.png",
+    "slots": [
+      {
+        "x": 70,
+        "y": 74,
+        "w": 514,
+        "h": 706
+      },
+      {
+        "x": 616,
+        "y": 74,
+        "w": 514,
+        "h": 706
+      },
+      {
+        "x": 70,
+        "y": 814,
+        "w": 514,
+        "h": 706
+      },
+      {
+        "x": 616,
+        "y": 814,
+        "w": 514,
+        "h": 706
+      }
+    ],
+    "accent_color": "#D97697"
+  },
+  {
+    "id": "06_maroon_3_2x6",
+    "name": "Burgundy 2x6",
+    "name_th": "แดงเบอร์กันดี 2×6 (3 รูป)",
+    "canvas_w": 600,
+    "canvas_h": 1800,
+    "overlay_file": "06_maroon_3_2x6.png",
+    "preview_url": "/static/frames/06_maroon_3_2x6.png",
+    "slots": [
+      {
+        "x": 46,
+        "y": 240,
+        "w": 508,
+        "h": 480
+      },
+      {
+        "x": 46,
+        "y": 756,
+        "w": 508,
+        "h": 480
+      },
+      {
+        "x": 46,
+        "y": 1272,
+        "w": 508,
+        "h": 480
+      }
+    ],
+    "accent_color": "#6B0F1A"
+  },
+  {
+    "id": "07_black_4_2x6",
+    "name": "Classic Black 2x6",
+    "name_th": "คลาสสิกดำ 2×6 (4 รูป)",
+    "canvas_w": 600,
+    "canvas_h": 1800,
+    "overlay_file": "07_black_4_2x6.png",
+    "preview_url": "/static/frames/07_black_4_2x6.png",
+    "slots": [
+      {
+        "x": 36,
+        "y": 36,
+        "w": 528,
+        "h": 384
+      },
+      {
+        "x": 36,
+        "y": 448,
+        "w": 528,
+        "h": 384
+      },
+      {
+        "x": 36,
+        "y": 860,
+        "w": 528,
+        "h": 384
+      },
+      {
+        "x": 36,
+        "y": 1272,
+        "w": 528,
+        "h": 384
+      }
+    ],
+    "accent_color": "#111111"
+  },
+  {
+    "id": "08_holiday_2x6",
+    "name": "Holiday 2x6",
+    "name_th": "Holiday 2×6 (4 รูป)",
+    "canvas_w": 600,
+    "canvas_h": 1800,
+    "overlay_file": "08_holiday_2x6.png",
+    "preview_url": "/static/frames/08_holiday_2x6.png",
+    "slots": [
+      {
+        "x": 44,
+        "y": 48,
+        "w": 512,
+        "h": 366
+      },
+      {
+        "x": 44,
+        "y": 442,
+        "w": 512,
+        "h": 366
+      },
+      {
+        "x": 44,
+        "y": 836,
+        "w": 512,
+        "h": 366
+      },
+      {
+        "x": 44,
+        "y": 1230,
+        "w": 512,
+        "h": 366
+      }
+    ],
+    "accent_color": "#18171A"
+  },
+  {
+    "id": "09_duo_2_2x6",
+    "name": "Minimal Duo 2x6",
+    "name_th": "Duo ขาว 2×6 (2 รูป)",
+    "canvas_w": 600,
+    "canvas_h": 1800,
+    "overlay_file": "09_duo_2_2x6.png",
+    "preview_url": "/static/frames/09_duo_2_2x6.png",
+    "slots": [
+      {
+        "x": 46,
+        "y": 56,
+        "w": 508,
+        "h": 720
+      },
+      {
+        "x": 46,
+        "y": 816,
+        "w": 508,
+        "h": 720
+      }
+    ],
+    "accent_color": "#2B2B2E"
+  },
+  {
+    "id": "10_grid_6_4x6",
+    "name": "Swiss Grid 4x6",
+    "name_th": "กริดขาว 4×6 (6 รูป)",
+    "canvas_w": 1200,
+    "canvas_h": 1800,
+    "overlay_file": "10_grid_6_4x6.png",
+    "preview_url": "/static/frames/10_grid_6_4x6.png",
+    "slots": [
+      {
+        "x": 48,
+        "y": 48,
+        "w": 528,
+        "h": 536
+      },
+      {
+        "x": 624,
+        "y": 48,
+        "w": 528,
+        "h": 536
+      },
+      {
+        "x": 48,
+        "y": 632,
+        "w": 528,
+        "h": 536
+      },
+      {
+        "x": 624,
+        "y": 632,
+        "w": 528,
+        "h": 536
+      },
+      {
+        "x": 48,
+        "y": 1216,
+        "w": 528,
+        "h": 536
+      },
+      {
+        "x": 624,
+        "y": 1216,
+        "w": 528,
+        "h": 536
+      }
+    ],
+    "accent_color": "#94A3B8"
+  }
+]

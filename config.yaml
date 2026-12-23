@@ -1,0 +1,54 @@
+# =============================================================================
+# Sony ZV-E10 + Raspberry Pi 3 Photo Booth Configuration
+# =============================================================================
+
+server:
+  host: "0.0.0.0"
+  port: 8000
+  # Optional public base URL (e.g. Cloudflare Tunnel). Leave empty to auto-detect Pi LAN IP.
+  public_base_url: ""
+
+shooting:
+  total_shots: 10
+  countdown_seconds: 10
+  # Auto-reset back to Welcome screen after QR Code is shown (seconds, 0 = disabled)
+  auto_reset_seconds: 60
+
+camera:
+  # "auto" (gphoto2 on Pi -> real USB/ZV-E10 USB Streaming via OpenCV -> mock), "gphoto2", "opencv", or "mock"
+  mode: "auto"
+  # OpenCV device index (-1 = auto-detect, prefers Sony ZV-E10 USB Streaming over laptop webcam)
+  device_index: -1
+  # Live View MJPEG streaming FPS target (keep 8-12 on Raspberry Pi 3 for smooth performance)
+  live_view_fps: 10
+  # Enable/disable live view streaming
+  live_view_enabled: true
+  # gphoto2 binary path
+  gphoto2_bin: "gphoto2"
+
+bts_gif:
+  # Capture behind-the-scenes frames from Live View during the shooting phase
+  enabled: true
+  # Frames per second sampled during shooting
+  capture_fps: 2.5
+  # Playback speed multiplier (1.4x faster than real-time)
+  speed_multiplier: 1.4
+  # Output GIF width in pixels (keeps file ~1.5-3 MB and fast on Pi 3)
+  width_px: 480
+  # Maximum frames to include in GIF (prevents huge files if countdown is very long)
+  max_frames: 160
+
+storage:
+  # Directory on Raspberry Pi where all session photos, frames, and GIFs are saved
+  data_dir: "data/sessions"
+  # Keep full 24MP raw JPEGs from Sony ZV-E10 in raw/ subfolder (set false to save SD card space)
+  keep_raw_originals: true
+  # Max dimension (px) for filtered web/mobile download photos
+  web_image_max_px: 2048
+  jpeg_quality: 90
+
+cloud:
+  # "none" (Local Pi Wi-Fi/LAN only) or "s3" (Cloudflare R2, AWS S3, Supabase S3)
+  provider: "none"
+  # If cloud upload fails or offline, automatically fall back to Local Pi LAN URL
+  fallback_to_local: true

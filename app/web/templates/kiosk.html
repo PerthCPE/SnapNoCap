@@ -1,0 +1,412 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SnapNoCap Photo Booth</title>
+  <link rel="stylesheet" href="/static/fonts/prompt.css" />
+  <link rel="stylesheet" href="/static/css/kiosk.css?v={{ asset_ver }}" />
+</head>
+<body>
+  <div id="flash-overlay" class="flash-overlay" aria-hidden="true"></div>
+
+  <!-- Operator Bar (visible in windowed mode, auto-hidden in Fullscreen Customer Mode; press ESC to return) -->
+  <header class="operator-bar operator-only">
+    <div class="op-left">
+      <span class="op-brand">SnapNoCap</span>
+      <span id="camera-badge" class="camera-badge">กำลังเชื่อมต่อกล้อง...</span>
+    </div>
+    <div class="op-actions">
+      <select id="camera-select" class="camera-select" title="เลือกกล้องจริง"></select>
+      <button id="btn-refresh-cam" class="op-btn op-btn-soft" title="ค้นหากล้อง ZV-E10 ใหม่">🔄 กล้อง</button>
+      <button id="btn-open-settings" class="op-btn op-btn-soft" title="ตั้งค่าแสงและความเข้มกล้อง">⚙️ ตั้งค่าแสง</button>
+      <button id="btn-enter-fullscreen" class="op-btn op-btn-pink" title="เข้าโหมดเต็มหน้าจอสำหรับลูกค้า (กด ESC เพื่อออกและกลับมาตั้งค่า)">⛶ เต็มหน้าจอ</button>
+      <button id="btn-top-reset" class="op-btn op-btn-soft" title="กลับหน้าแรก">↻ รีเซ็ต</button>
+    </div>
+  </header>
+
+  <!-- Main Proportional 1024x600 SnapNoCap Stage -->
+  <div id="stage-viewport" class="stage-viewport">
+    <div id="kiosk-stage" class="kiosk-stage">
+      <!-- Inner Cream Card Backdrop -->
+      <div class="stage-card-bg" aria-hidden="true"></div>
+
+      <!-- ==================================================================
+           SCREEN 1: WELCOME (เริ่มต้น)
+           ================================================================== -->
+      <section id="view-welcome" class="screen-view active">
+        <div class="gingham-panel" aria-hidden="true"></div>
+
+        <!-- Two tilted photo strips -->
+        <div class="sample-strip strip-left" aria-hidden="true">
+          <div style="background:#ffd3de"></div>
+          <div style="background:#cfe6fb"></div>
+          <div style="background:#ffeaa0"></div>
+          <div style="background:#cfe6fb"></div>
+        </div>
+        <div class="sample-strip strip-right" aria-hidden="true">
+          <div style="background:#ffd3de"></div>
+          <div style="background:#cfe6fb"></div>
+          <div style="background:#ffeaa0"></div>
+          <div style="background:#cfe6fb"></div>
+        </div>
+
+        <!-- Tilted bows on strips -->
+        <svg class="deco-tilt" aria-hidden="true" width="72" height="52" viewBox="0 0 72 52" style="left:96px;top:80px;--tilt:-12deg">
+          <g fill="#ff8fae" stroke="#43405f" stroke-width="2" stroke-linejoin="round">
+            <path d="M32 22L22 45l8-3 4 7 4-25zM40 22l10 23-8-3-4 7-4-25z"/>
+            <path d="M36 20C26 4 6 2 7 17s19 14 29 3zM36 20C46 4 66 2 65 17s-19 14-29 3z"/>
+            <rect x="29" y="13" width="14" height="15" rx="6"/>
+          </g>
+        </svg>
+        <svg class="deco-tilt" aria-hidden="true" width="72" height="52" viewBox="0 0 72 52" style="left:255px;top:112px;--tilt:11deg">
+          <g fill="#8fc1ee" stroke="#43405f" stroke-width="2" stroke-linejoin="round">
+            <path d="M32 22L22 45l8-3 4 7 4-25zM40 22l10 23-8-3-4 7-4-25z"/>
+            <path d="M36 20C26 4 6 2 7 17s19 14 29 3zM36 20C46 4 66 2 65 17s-19 14-29 3z"/>
+            <rect x="29" y="13" width="14" height="15" rx="6"/>
+          </g>
+        </svg>
+
+        <!-- Tilted speech bubble "ยิ้มหน่อย!" -->
+        <svg class="deco-float" aria-hidden="true" width="180" height="66" viewBox="0 0 180 66" style="left:478px;top:54px;--tilt:-8deg;--dur:4.8s">
+          <path fill="#ffe79a" stroke="#43405f" stroke-width="2.5" stroke-linejoin="round" d="M24 2h130a22 22 0 010 44H62L34 64l8-18H24a22 22 0 010-44z"/>
+          <text x="89" y="32" text-anchor="middle" font-family="Prompt,sans-serif" font-size="21" font-weight="600" fill="#43405f">ยิ้มหน่อย!</text>
+        </svg>
+
+        <!-- Tilted floating clouds & sparkles -->
+        <svg class="deco-float" aria-hidden="true" width="108" height="56" viewBox="0 0 108 56" style="left:878px;top:68px;--tilt:6deg;--dur:5.2s">
+          <path fill="#dcedfc" d="M26 56C4 56 2 28 24 26 26 6 56 0 66 18c14-12 38-4 36 14 22 0 22 24 2 24z"/>
+        </svg>
+        <svg class="deco-tilt" aria-hidden="true" width="70" height="40" viewBox="0 0 70 40" style="left:710px;top:58px;--tilt:-7deg;transform:rotate(-7deg) scale(.62)">
+          <path fill="#dcedfc" d="M26 56C4 56 2 28 24 26 26 6 56 0 66 18c14-12 38-4 36 14 22 0 22 24 2 24z"/>
+        </svg>
+        <svg class="deco-tilt" aria-hidden="true" width="34" height="34" viewBox="0 0 34 34" style="left:878px;top:162px;--tilt:12deg">
+          <path fill="#ffc94d" d="M17.0 0Q19.72 14.28 34 17.0Q19.72 19.72 17.0 34Q14.28 19.72 0 17.0Q14.28 14.28 17.0 0Z"/>
+        </svg>
+        <svg class="deco-tilt" aria-hidden="true" width="18" height="18" viewBox="0 0 18 18" style="left:914px;top:208px;--tilt:-14deg">
+          <path fill="#ff8fae" d="M9.0 0Q10.44 7.56 18 9.0Q10.44 10.44 9.0 18Q7.56 10.44 0 9.0Q7.56 7.56 9.0 0Z"/>
+        </svg>
+        <svg class="deco-tilt" aria-hidden="true" width="22" height="22" viewBox="0 0 22 22" style="left:454px;top:118px;--tilt:10deg">
+          <path fill="#8fc1ee" d="M11.0 0Q12.76 9.24 22 11.0Q12.76 12.76 11.0 22Q9.24 12.76 0 11.0Q9.24 9.24 11.0 0Z"/>
+        </svg>
+
+        <!-- Tilted pastel pink camera with blinking flash -->
+        <svg class="deco-float" aria-hidden="true" width="134" height="104" viewBox="0 0 134 104" style="left:836px;top:246px;--tilt:13deg;--dur:4.4s">
+          <g stroke="#43405f" stroke-width="3" stroke-linejoin="round">
+            <path fill="#b9dbf8" d="M34 26l10-18h38l10 18z"/>
+            <rect x="6" y="24" width="122" height="78" rx="18" fill="#ffadc4"/>
+            <circle cx="67" cy="64" r="29" fill="#fffdf7"/>
+            <circle cx="67" cy="64" r="18" fill="#43405f"/>
+            <rect x="100" y="36" width="18" height="12" rx="4" fill="#ffe79a"/>
+          </g>
+          <circle cx="74" cy="57" r="6" fill="#fff"/>
+          <path class="flash-star" fill="#ffc94d" d="M132 2l5 16 16 5-16 5-5 16-5-16-16-5 16-5z"/>
+        </svg>
+
+        <!-- Tilted hearts -->
+        <svg class="deco-tilt" aria-hidden="true" width="30" height="28" viewBox="0 0 30 28" style="left:932px;top:395px;--tilt:18deg">
+          <path fill="#ff8fae" d="M15 27C-6 13 3-4 15 7 27-4 36 13 15 27z"/>
+        </svg>
+        <svg class="deco-tilt" aria-hidden="true" width="30" height="28" viewBox="0 0 30 28" style="left:446px;top:432px;--tilt:-20deg;transform:rotate(-20deg) scale(.72)">
+          <path fill="#ff8fae" d="M15 27C-6 13 3-4 15 7 27-4 36 13 15 27z"/>
+        </svg>
+
+        <!-- Hero Title & Start CTA -->
+        <div class="welcome-hero">
+          <div class="welcome-title">SnapNoCap</div>
+          <div class="welcome-sub">ถ่ายจริง ยิ้มจริง เก็บไว้ได้ทุกช็อต</div>
+        </div>
+
+        <button id="btn-welcome-start" type="button" class="snc-btn snc-btn-pink welcome-cta">
+          แตะเพื่อเริ่มถ่าย
+        </button>
+
+        <!-- 3 Tilted Step Pills -->
+        <div class="step-pill" style="left:474px;top:478px;background:#d3e8fb;transform:rotate(-5deg)">1. เลือกฟิลเตอร์</div>
+        <div class="step-pill" style="left:638px;top:478px;background:#ffeaa0;transform:rotate(4deg)">2. โพสท่า</div>
+        <div class="step-pill" style="left:802px;top:478px;background:#ffd3de;transform:rotate(-4deg)">3. สแกนรับรูป</div>
+      </section>
+
+      <!-- ==================================================================
+           SCREEN 2: SETUP (เลือกฟิลเตอร์)
+           ================================================================== -->
+      <section id="view-setup" class="screen-view">
+        <div class="screen-heading">เลือกฟิลเตอร์</div>
+        <div class="screen-brand">SnapNoCap</div>
+
+        <div class="liveview-box setup-lv-box">
+          <img id="setup-liveview" class="liveview-img" src="" alt="ภาพสดจากกล้อง" />
+        </div>
+        <div class="washi-tape" aria-hidden="true" style="left:280px;top:76px;transform:rotate(-4deg)"></div>
+
+        <div id="filter-grid" class="filter-grid">
+          <!-- Populated dynamically by kiosk.js (2x3 SnapNoCap cards) -->
+        </div>
+
+        <div class="setup-caption">
+          จะถ่าย <strong id="cfg-total-shots">10</strong> รูป รูปละ <strong id="cfg-countdown">10</strong> วินาที
+        </div>
+
+        <button id="btn-start-shoot" type="button" class="snc-btn snc-btn-pink setup-start-btn">
+          เริ่มถ่าย
+        </button>
+
+        <!-- Tilted floating Cloud & Heart mascots -->
+        <svg class="deco-float" aria-hidden="true" width="70" height="60" viewBox="0 0 108 90" style="left:300px;top:20px;--tilt:-10deg;--dur:4.2s">
+          <path fill="#cfe6fb" stroke="#43405f" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" d="M28 74C2 74 2 40 30 40 32 10 72 6 80 34c28-6 34 40 2 40z"/>
+          <g fill="#43405f"><circle cx="39" cy="52" r="3.5"/><circle cx="69" cy="52" r="3.5"/></g>
+          <path d="M48 58q6 7 12 0" fill="none" stroke="#43405f" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+          <g fill="#ff8fae" opacity=".55"><circle cx="30" cy="61" r="6"/><circle cx="78" cy="61" r="6"/></g>
+        </svg>
+        <svg class="deco-float" aria-hidden="true" width="72" height="66" viewBox="0 0 104 96" style="left:76px;top:504px;--tilt:11deg;--dur:4.6s;animation-delay:0.8s">
+          <path fill="#ffadc4" stroke="#43405f" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" d="M52 90C-18 46 22-6 52 26 82-6 122 46 52 90z"/>
+          <g fill="#43405f"><circle cx="37" cy="40" r="3.5"/><circle cx="67" cy="40" r="3.5"/></g>
+          <path d="M46 46q6 7 12 0" fill="none" stroke="#43405f" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+          <g fill="#ff8fae" opacity=".55"><circle cx="28" cy="49" r="6"/><circle cx="76" cy="49" r="6"/></g>
+        </svg>
+      </section>
+
+      <!-- ==================================================================
+           SCREEN 3: SHOOTING (ถ่าย 10 รูป x 10 วินาที)
+           ================================================================== -->
+      <section id="view-shooting" class="screen-view">
+        <div class="screen-heading">รูปที่ <span id="shot-current">1</span> จาก <span id="shot-total">10</span></div>
+        <div class="screen-brand">
+          <span class="locked-pill">🔒 <span id="locked-filter-name">ต้นฉบับ</span></span>
+          <span style="margin-left:10px">SnapNoCap</span>
+        </div>
+
+        <div class="liveview-box shoot-lv-box">
+          <img id="shoot-liveview" class="liveview-img" src="" alt="ภาพสดจากกล้อง" />
+          <div id="capturing-banner" class="capturing-banner hidden">📸 กำลังบันทึกรูป...</div>
+        </div>
+
+        <!-- Washi tape + 4 Pink Viewfinder Brackets -->
+        <div class="washi-tape" aria-hidden="true" style="left:370px;top:66px;transform:rotate(-3deg)"></div>
+        <div class="vf-corner vf-tl" aria-hidden="true"></div>
+        <div class="vf-corner vf-tr" aria-hidden="true"></div>
+        <div class="vf-corner vf-bl" aria-hidden="true"></div>
+        <div class="vf-corner vf-br" aria-hidden="true"></div>
+
+        <!-- Countdown Circle + SVG Drain Ring -->
+        <svg class="countdown-ring-svg" aria-hidden="true" width="156" height="156" viewBox="0 0 156 156">
+          <circle id="countdown-ring" cx="78" cy="78" r="73" fill="none" stroke="#ff8fae" stroke-width="7" stroke-linecap="round" pathLength="100" stroke-dasharray="100" stroke-dashoffset="0"/>
+        </svg>
+        <div id="countdown-circle" class="countdown-circle">
+          <span id="countdown-number">10</span>
+        </div>
+        <div class="countdown-unit">วินาที</div>
+
+        <!-- Tilted floating yellow Cat mascot -->
+        <svg class="deco-float" aria-hidden="true" width="112" height="112" viewBox="0 0 104 104" style="left:860px;top:330px;--tilt:10deg;--dur:4.1s">
+          <path fill="#ffeaa0" stroke="#43405f" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" d="M14 50L18 10l24 16q10-3 20 0l24-16 4 40c8 30-12 48-38 48S6 80 14 50z"/>
+          <g fill="#43405f"><circle cx="37" cy="62" r="3.5"/><circle cx="67" cy="62" r="3.5"/></g>
+          <path d="M46 68q6 7 12 0" fill="none" stroke="#43405f" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+          <g fill="#ff8fae" opacity=".55"><circle cx="28" cy="71" r="6"/><circle cx="76" cy="71" r="6"/></g>
+        </svg>
+
+        <!-- Bottom 10-shot progress pills -->
+        <div id="filmstrip" class="filmstrip"></div>
+      </section>
+
+      <!-- ==================================================================
+           SCREEN 4: SELECTING (เลือกกรอบและรูป)
+           ================================================================== -->
+      <section id="view-selecting" class="screen-view">
+        <div class="screen-heading">เลือกกรอบและรูป</div>
+        <div class="screen-brand">
+          เลือกรูปแล้ว <strong id="selected-count">0</strong> จาก <strong id="required-count">4</strong>
+        </div>
+
+        <!-- Top-left 5x2 grid of 10 captured photos -->
+        <div id="captured-grid" class="captured-grid"></div>
+
+        <!-- Bottom-left paginated 10-frame carousel (5 per page) -->
+        <div class="frames-label">กรอบรูป</div>
+        <button id="btn-frame-prev" type="button" class="snc-btn snc-btn-yellow carousel-nav nav-prev" title="หน้าก่อนหน้า">‹</button>
+        <div id="frame-carousel" class="frame-carousel"></div>
+        <button id="btn-frame-next" type="button" class="snc-btn snc-btn-yellow carousel-nav nav-next" title="หน้าถัดไป">›</button>
+        <div id="frame-page-label" class="frame-page-label">หน้า 1 จาก 2</div>
+
+        <!-- Right warm-yellow live frame preview card -->
+        <div class="preview-card-bg">
+          <div id="frame-preview-stage" class="frame-preview-stage"></div>
+        </div>
+
+        <!-- Tilted bow on top of preview -->
+        <svg class="deco-tilt" aria-hidden="true" width="72" height="52" viewBox="0 0 72 52" style="left:786px;top:58px;--tilt:11deg">
+          <g fill="#ff8fae" stroke="#43405f" stroke-width="2" stroke-linejoin="round">
+            <path d="M32 22L22 45l8-3 4 7 4-25zM40 22l10 23-8-3-4 7-4-25z"/>
+            <path d="M36 20C26 4 6 2 7 17s19 14 29 3zM36 20C46 4 66 2 65 17s-19 14-29 3z"/>
+            <rect x="29" y="13" width="14" height="15" rx="6"/>
+          </g>
+        </svg>
+
+        <button id="btn-confirm-frame" type="button" class="snc-btn snc-btn-pink confirm-btn" disabled>
+          ยืนยัน
+        </button>
+      </section>
+
+      <!-- ==================================================================
+           SCREEN 4.5: RENDERING (กำลังประกอบกรอบ & GIF)
+           ================================================================== -->
+      <section id="view-rendering" class="screen-view">
+        <div class="rendering-center">
+          <div class="snc-spinner"></div>
+          <div class="rendering-title">กำลังสร้างกรอบรูปและ BTS GIF 1.4x...</div>
+          <div class="rendering-sub">รอสักครู่นะ กำลังเตรียมความน่ารักให้!</div>
+        </div>
+      </section>
+
+      <!-- ==================================================================
+           SCREEN 5: GIF_PREVIEW (ย้อนดูตอนถ่าย — 1.4x BTS GIF)
+           ================================================================== -->
+      <section id="view-gif" class="screen-view">
+        <div class="screen-heading">ย้อนดูตอนถ่าย</div>
+        <div class="screen-brand">SnapNoCap</div>
+
+        <div class="liveview-box gif-lv-box">
+          <img id="bts-gif-img" class="gif-img" src="" alt="GIF เบื้องหลัง 1.4x" />
+          <div class="gif-loop-pill">▶ เล่นวน <span id="gif-speed-badge">1.4x</span></div>
+          <div class="gif-bar-track">
+            <div id="gif-progress-bar" class="gif-bar-fill"></div>
+          </div>
+        </div>
+        <div class="washi-tape" aria-hidden="true" style="left:452px;top:70px;transform:rotate(-3deg)"></div>
+
+        <!-- 4 Tilted Floating Mascots around GIF -->
+        <svg class="deco-float" aria-hidden="true" width="104" height="112" viewBox="0 0 104 116" style="left:44px;top:128px;--tilt:-10deg;--dur:4.2s">
+          <g fill="#fff" stroke="#43405f" stroke-width="3" stroke-linejoin="round" stroke-linecap="round">
+            <ellipse cx="36" cy="30" rx="12" ry="28"/><ellipse cx="68" cy="30" rx="12" ry="28"/><ellipse cx="52" cy="78" rx="42" ry="34"/>
+          </g>
+          <g fill="#43405f"><circle cx="37" cy="74" r="3.5"/><circle cx="67" cy="74" r="3.5"/></g>
+          <path d="M46 80q6 7 12 0" fill="none" stroke="#43405f" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+          <g fill="#ff8fae" opacity=".55"><circle cx="28" cy="83" r="6"/><circle cx="76" cy="83" r="6"/></g>
+        </svg>
+        <svg class="deco-float" aria-hidden="true" width="66" height="108" viewBox="0 0 80 134" style="left:70px;top:318px;--tilt:9deg;--dur:4.8s;animation-delay:0.8s">
+          <path fill="#ffadc4" stroke="#43405f" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" d="M40 70C-12 36 18-6 40 20 62-6 92 36 40 70z"/>
+          <path fill="none" stroke="#43405f" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" d="M40 70q-14 18 0 32t-4 30"/>
+        </svg>
+        <svg class="deco-float" aria-hidden="true" width="104" height="104" viewBox="0 0 104 104" style="left:866px;top:158px;--tilt:11deg;--dur:4.3s;animation-delay:0.4s">
+          <path fill="#ffeaa0" stroke="#43405f" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" d="M14 50L18 10l24 16q10-3 20 0l24-16 4 40c8 30-12 48-38 48S6 80 14 50z"/>
+          <g fill="#43405f"><circle cx="37" cy="62" r="3.5"/><circle cx="67" cy="62" r="3.5"/></g>
+          <path d="M46 68q6 7 12 0" fill="none" stroke="#43405f" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+          <g fill="#ff8fae" opacity=".55"><circle cx="28" cy="71" r="6"/><circle cx="76" cy="71" r="6"/></g>
+        </svg>
+        <svg class="deco-float" aria-hidden="true" width="84" height="80" viewBox="0 0 104 100" style="left:876px;top:358px;--tilt:-11deg;--dur:4.7s;animation-delay:1.1s">
+          <path fill="#ffeaa0" stroke="#43405f" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" d="M52 6l13 28 31 4-23 21 6 31-27-15-27 15 6-31L8 38l31-4z"/>
+          <g fill="#43405f"><circle cx="37" cy="52" r="3.5"/><circle cx="67" cy="52" r="3.5"/></g>
+          <path d="M46 58q6 7 12 0" fill="none" stroke="#43405f" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+          <g fill="#ff8fae" opacity=".55"><circle cx="28" cy="61" r="6"/><circle cx="76" cy="61" r="6"/></g>
+        </svg>
+
+        <button id="btn-skip-gif" type="button" class="snc-btn snc-btn-pink gif-next-btn">
+          ไปรับรูป
+        </button>
+      </section>
+
+      <!-- ==================================================================
+           SCREEN 6: DONE (สแกนรับรูปดิจิทัล — ปุ่มเสร็จสิ้นเดี่ยว + นับถอยหลัง 60 วิ)
+           ================================================================== -->
+      <section id="view-done" class="screen-view">
+        <div class="screen-heading">สแกนรับรูปดิจิทัล</div>
+        <div class="screen-brand">SnapNoCap</div>
+
+        <!-- Left sky-blue panel with tilted final framed photo -->
+        <div class="done-photo-bg">
+          <img id="result-framed-img" class="done-framed-img" src="" alt="รูปกรอบดิจิทัล" />
+        </div>
+        <svg class="deco-tilt" aria-hidden="true" width="72" height="52" viewBox="0 0 72 52" style="left:156px;top:72px;--tilt:-9deg">
+          <g fill="#ff8fae" stroke="#43405f" stroke-width="2" stroke-linejoin="round">
+            <path d="M32 22L22 45l8-3 4 7 4-25zM40 22l10 23-8-3-4 7-4-25z"/>
+            <path d="M36 20C26 4 6 2 7 17s19 14 29 3zM36 20C46 4 66 2 65 17s-19 14-29 3z"/>
+            <rect x="29" y="13" width="14" height="15" rx="6"/>
+          </g>
+        </svg>
+
+        <!-- Center QR Code card -->
+        <div class="qr-card-box">
+          <img id="result-qr-img" src="" alt="QR Code ดาวน์โหลดรูป" />
+        </div>
+
+        <!-- Right instruction & tilted cute bear -->
+        <div class="qr-copy">ใช้กล้องมือถือสแกน<br />เพื่อโหลดรูปและ GIF</div>
+        <div id="delivery-badge" class="qr-memory-pill">เก็บความทรงจำไว้นะ ♥</div>
+        <a id="result-download-link" class="qr-link-subtle" href="#" target="_blank" rel="noopener"></a>
+
+        <svg class="deco-float" aria-hidden="true" width="86" height="82" viewBox="0 0 104 102" style="left:820px;top:64px;--tilt:11deg;--dur:4.4s">
+          <g fill="#f4d7bc" stroke="#43405f" stroke-width="3" stroke-linejoin="round" stroke-linecap="round">
+            <circle cx="22" cy="24" r="17"/><circle cx="82" cy="24" r="17"/><circle cx="52" cy="58" r="42"/>
+          </g>
+          <g fill="#43405f"><circle cx="37" cy="54" r="3.5"/><circle cx="67" cy="54" r="3.5"/></g>
+          <path d="M46 60q6 7 12 0" fill="none" stroke="#43405f" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+          <g fill="#ff8fae" opacity=".55"><circle cx="28" cy="63" r="6"/><circle cx="76" cy="63" r="6"/></g>
+        </svg>
+
+        <!-- Single clean "เสร็จสิ้น" button + 60s countdown -->
+        <button id="btn-new-session" type="button" class="snc-btn snc-btn-pink done-finish-btn">
+          เสร็จสิ้น
+        </button>
+        <div id="auto-reset-hint" class="done-countdown-hint">กลับหน้าแรกอัตโนมัติใน 60 วินาที</div>
+      </section>
+    </div>
+  </div>
+
+  <!-- Operator Lighting & Camera Settings Drawer (auto-hidden in Fullscreen; press ESC to adjust) -->
+  <aside id="operator-settings-drawer" class="settings-drawer operator-only hidden">
+    <div class="settings-head">
+      <div>
+        <h3>⚙️ ตั้งค่าแสงกล้อง (Operator)</h3>
+        <span class="settings-sub">ปรับก่อนใส่ฟิลเตอร์ • กด ESC ออกจากเต็มจอเพื่อกลับมาปรับได้ตลอด</span>
+      </div>
+      <button id="btn-close-settings" type="button" class="op-btn op-btn-soft" title="ปิด">✕</button>
+    </div>
+
+    <div class="settings-presets">
+      <button type="button" class="op-btn op-btn-mint" data-preset="bright">☀️ ห้องมืด (+แสง)</button>
+      <button type="button" class="op-btn op-btn-mint" data-preset="crisp">✨ คมชัดเข้ม</button>
+      <button type="button" class="op-btn op-btn-soft" data-preset="reset">↺ ค่าเริ่มต้น</button>
+    </div>
+
+    <div class="slider-group">
+      <label><span>☀️ ความสว่าง (Brightness)</span><strong id="val-brightness">1.00</strong></label>
+      <input id="adj-brightness" type="range" min="0.40" max="1.80" step="0.02" value="1.00" />
+    </div>
+
+    <div class="slider-group">
+      <label><span>💡 เปิดเงามืด / ชดเชยแสง (Exposure)</span><strong id="val-exposure">0.00</strong></label>
+      <input id="adj-exposure" type="range" min="-1.00" max="1.00" step="0.05" value="0.00" />
+    </div>
+
+    <div class="slider-group">
+      <label><span>🌗 ความเข้ม (Contrast)</span><strong id="val-contrast">1.00</strong></label>
+      <input id="adj-contrast" type="range" min="0.50" max="1.80" step="0.02" value="1.00" />
+    </div>
+
+    <div class="slider-group">
+      <label><span>🎨 ความสดสี (Saturation)</span><strong id="val-saturation">1.00</strong></label>
+      <input id="adj-saturation" type="range" min="0.00" max="2.00" step="0.05" value="1.00" />
+    </div>
+
+    <div class="slider-group">
+      <label><span>🌡️ โทนอุ่น / เย็น (Warmth)</span><strong id="val-warmth">0.00</strong></label>
+      <input id="adj-warmth" type="range" min="-0.50" max="0.50" step="0.02" value="0.00" />
+    </div>
+
+    <label class="mirror-toggle">
+      <input id="adj-mirror" type="checkbox" checked />
+      <span>🪞 กลับด้านภาพ Live View แบบกระจกเงา (Mirror)</span>
+    </label>
+
+    <div class="settings-footer">
+      <button id="btn-drawer-fullscreen" type="button" class="op-btn op-btn-pink" style="width:100%;padding:11px 16px;">
+        ⛶ เข้าโหมดเต็มจอ (ซ่อนแถบตั้งค่าให้ลูกค้าใช้)
+      </button>
+    </div>
+  </aside>
+
+  <div id="toast" class="toast hidden"></div>
+
+  <script src="/static/js/kiosk.js?v={{ asset_ver }}"></script>
+</body>
+</html>

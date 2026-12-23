@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Pastel Pop Photo Booth • ดาวน์โหลดรูปภาพ</title>
+  <link rel="stylesheet" href="/static/css/gallery.css" />
+</head>
+<body>
+  <div class="gallery-wrap">
+    <header class="gallery-header">
+      <div class="pill-badge">✨ Sony ZV-E10 Photo Booth</div>
+      <h1>รูปของคุณพร้อมแล้ว!</h1>
+      <p>กดปุ่มดาวน์โหลดด้านล่าง หรือแตะค้างที่รูปเพื่อเซฟลงเครื่องได้เลย</p>
+    </header>
+
+    {% if session.framed_url %}
+    <section class="card hero-card">
+      <h2>🖼️ รูปกรอบดิจิตัล</h2>
+      <div class="media-box">
+        <img src="{{ session.framed_url }}" alt="Framed Photo" />
+      </div>
+      <a class="dl-btn primary" href="{{ session.framed_url }}" download="photobooth_{{ session.session_id }}_framed.jpg">
+        ⬇️ ดาวน์โหลดรูปกรอบดิจิตัล
+      </a>
+    </section>
+    {% endif %}
+
+    {% if session.bts_gif_url %}
+    <section class="card gif-card">
+      <h2>🎬 BTS GIF ช่วงกำลังถ่าย (ความเร็ว {{ "%.1f"|format(session.bts_speed_multiplier) }}x)</h2>
+      <div class="media-box">
+        <img src="{{ session.bts_gif_url }}" alt="BTS 1.4x GIF" />
+      </div>
+      <a class="dl-btn mint" href="{{ session.bts_gif_url }}" download="photobooth_{{ session.session_id }}_bts_1.4x.gif">
+        ⬇️ ดาวน์โหลดไฟล์ GIF ({{ "%.1f"|format(session.bts_speed_multiplier) }}x)
+      </a>
+    </section>
+    {% endif %}
+
+    <section class="card photos-card">
+      <h2>📸 รูปเดี่ยวทั้งหมด ({{ session.photos|length }} รูป)</h2>
+      <div class="photo-grid">
+        {% for photo in session.photos %}
+        <div class="photo-item">
+          <span class="shot-num">#{{ photo.index }}</span>
+          <img src="{{ photo.url }}" alt="Photo {{ photo.index }}" loading="lazy" />
+          <a class="dl-btn small" href="{{ photo.url }}" download="photobooth_{{ session.session_id }}_{{ photo.filename }}">
+            ⬇️ เซฟรูป #{{ photo.index }}
+          </a>
+        </div>
+        {% endfor %}
+      </div>
+    </section>
+
+    <footer class="gallery-footer">
+      Session ID: <code>{{ session.session_id }}</code>
+    </footer>
+  </div>
+</body>
+</html>
