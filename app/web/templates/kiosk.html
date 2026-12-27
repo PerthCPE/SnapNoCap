@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>SnapNoCap Photo Booth</title>
-  <link rel="stylesheet" href="/static/fonts/prompt.css" />
+  <link rel="stylesheet" href="/static/fonts/mali.css" />
   <link rel="stylesheet" href="/static/css/kiosk.css?v={{ asset_ver }}" />
 </head>
 <body>
@@ -14,7 +14,6 @@
   <header class="operator-bar operator-only">
     <div class="op-left">
       <span class="op-brand">SnapNoCap</span>
-      <span id="camera-badge" class="camera-badge">กำลังเชื่อมต่อกล้อง...</span>
     </div>
     <div class="op-actions">
       <select id="camera-select" class="camera-select" title="เลือกกล้องจริง"></select>
@@ -70,7 +69,7 @@
         <!-- Tilted speech bubble "ยิ้มหน่อย!" -->
         <svg class="deco-float" aria-hidden="true" width="180" height="66" viewBox="0 0 180 66" style="left:478px;top:54px;--tilt:-8deg;--dur:4.8s">
           <path fill="#ffe79a" stroke="#43405f" stroke-width="2.5" stroke-linejoin="round" d="M24 2h130a22 22 0 010 44H62L34 64l8-18H24a22 22 0 010-44z"/>
-          <text x="89" y="32" text-anchor="middle" font-family="Prompt,sans-serif" font-size="21" font-weight="600" fill="#43405f">ยิ้มหน่อย!</text>
+          <text x="89" y="32" text-anchor="middle" font-family="Mali,sans-serif" font-size="21" font-weight="600" fill="#43405f">ยิ้มหน่อย!</text>
         </svg>
 
         <!-- Tilted floating clouds & sparkles -->
@@ -171,10 +170,7 @@
            ================================================================== -->
       <section id="view-shooting" class="screen-view">
         <div class="screen-heading">รูปที่ <span id="shot-current">1</span> จาก <span id="shot-total">10</span></div>
-        <div class="screen-brand">
-          <span class="locked-pill">🔒 <span id="locked-filter-name">ต้นฉบับ</span></span>
-          <span style="margin-left:10px">SnapNoCap</span>
-        </div>
+        <div class="shoot-timer-brand">SnapNoCap</div>
 
         <div class="liveview-box shoot-lv-box">
           <img id="shoot-liveview" class="liveview-img" src="" alt="ภาพสดจากกล้อง" />

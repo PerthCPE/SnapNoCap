@@ -521,5 +521,3 @@ def create_app(config: AppConfig | None = None, camera: BaseCamera | None = None
 
     return app
 
-
-app = create_app()

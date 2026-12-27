@@ -169,7 +169,8 @@
     if (!f) return;
     $("setup-liveview").style.filter = f.css_filter;
     $("shoot-liveview").style.filter = f.css_filter;
-    $("locked-filter-name").textContent = f.name_th;
+    const lockedEl = $("locked-filter-name");
+    if (lockedEl) lockedEl.textContent = f.name_th;
   }
 
   async function selectFilter(filterId) {
@@ -540,7 +541,8 @@
         const target = sony || data.cameras[0];
         sel.value = target.index;
         const res = await api("/api/camera/switch", "POST", { device_index: target.index });
-        $("camera-badge").textContent = `📷 ${res.camera_driver}`;
+        const camBadge = $("camera-badge");
+        if (camBadge) camBadge.textContent = `📷 ${res.camera_driver}`;
         if ($("view-setup").classList.contains("active")) {
           $("setup-liveview").src = `/api/liveview?t=${Date.now()}`;
         }
@@ -691,7 +693,8 @@
       if (Number.isNaN(idx)) return;
       try {
         const res = await api("/api/camera/switch", "POST", { device_index: idx });
-        $("camera-badge").textContent = `📷 ${res.camera_driver}`;
+        const camBadge = $("camera-badge");
+        if (camBadge) camBadge.textContent = `📷 ${res.camera_driver}`;
         if ($("view-setup").classList.contains("active")) {
           $("setup-liveview").src = `/api/liveview?t=${Date.now()}`;
         }
@@ -709,9 +712,12 @@
       cfg.filters.forEach((f) => (state.filtersById[f.id] = f));
       cfg.frames.forEach((fr) => (state.framesById[fr.id] = fr));
 
-      $("camera-badge").textContent = cfg.camera_connected
-        ? `📷 ${cfg.camera_driver}`
-        : `⚠️ ไม่พบกล้อง (${cfg.camera_driver})`;
+      const camBadgeInit = $("camera-badge");
+      if (camBadgeInit) {
+        camBadgeInit.textContent = cfg.camera_connected
+          ? `📷 ${cfg.camera_driver}`
+          : `⚠️ ไม่พบกล้อง (${cfg.camera_driver})`;
+      }
       $("cfg-total-shots").textContent = cfg.total_shots;
       $("cfg-countdown").textContent = cfg.countdown_seconds;
 

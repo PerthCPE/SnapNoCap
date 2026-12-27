@@ -78,7 +78,10 @@ python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install --upgrade pip
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
 
-# 3. รันเซิร์ฟเวอร์ Photo Booth
+# 3. รันแอปแบบ Native Desktop UI (PyQt5 — แนะนำสำหรับ Raspberry Pi 3, ลื่นและประหยัด RAM สุด!)
+.\.venv\Scripts\python.exe run_desktop.py
+
+# หรือรันแบบ Web Browser Mode (เปิดใน Chrome ที่ http://127.0.0.1:8000)
 .\.venv\Scripts\python.exe run.py
 ```
 

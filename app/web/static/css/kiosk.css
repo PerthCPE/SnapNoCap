@@ -36,7 +36,7 @@ html, body {
   overflow: hidden;
   background: var(--sky-bg);
   color: var(--ink);
-  font-family: "Prompt", "Segoe UI", system-ui, sans-serif;
+  font-family: "Mali", "Tahoma", system-ui, sans-serif;
 }
 
 /* ==========================================================================
@@ -83,7 +83,7 @@ html, body {
 }
 
 .camera-select {
-  font-family: "Prompt", sans-serif;
+  font-family: "Mali", sans-serif;
   font-size: 13px;
   font-weight: 500;
   color: var(--ink);
@@ -96,7 +96,7 @@ html, body {
 }
 
 .op-btn {
-  font-family: "Prompt", sans-serif;
+  font-family: "Mali", sans-serif;
   font-size: 13px;
   font-weight: 600;
   border: 0;
@@ -202,7 +202,7 @@ body.kiosk-fullscreen .stage-viewport {
   border: 0;
   border-radius: 32px;
   color: var(--ink);
-  font: 600 22px "Prompt", sans-serif;
+  font: 600 22px "Mali", sans-serif;
   cursor: pointer;
   transition: transform 0.08s ease, box-shadow 0.08s ease, filter 0.12s ease;
 }
@@ -484,6 +484,17 @@ body.kiosk-fullscreen .stage-viewport {
 .vf-tr { left: 764px; top: 102px; border-top-width: 5px; border-right-width: 5px; border-top-right-radius: 14px; }
 .vf-bl { left: 62px; top: 454px; border-bottom-width: 5px; border-left-width: 5px; border-bottom-left-radius: 14px; }
 .vf-br { left: 764px; top: 454px; border-bottom-width: 5px; border-right-width: 5px; border-bottom-right-radius: 14px; }
+
+.shoot-timer-brand {
+  position: absolute;
+  left: 838px;
+  top: 34px;
+  width: 156px;
+  text-align: center;
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--ink-soft);
+}
 
 .countdown-ring-svg {
   position: absolute;

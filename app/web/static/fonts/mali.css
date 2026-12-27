@@ -1,0 +1,31 @@
+@font-face {
+  font-family: 'Mali';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('/static/fonts/Mali-Regular.ttf') format('truetype');
+}
+
+@font-face {
+  font-family: 'Mali';
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url('/static/fonts/Mali-Medium.ttf') format('truetype');
+}
+
+@font-face {
+  font-family: 'Mali';
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url('/static/fonts/Mali-SemiBold.ttf') format('truetype');
+}
+
+@font-face {
+  font-family: 'Mali';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url('/static/fonts/Mali-Bold.ttf') format('truetype');
+}

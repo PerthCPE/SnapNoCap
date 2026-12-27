@@ -1,0 +1,57 @@
+"""Entry point for the Native PyQt5 SnapNoCap Photo Booth Desktop App.
+
+Recommended for Raspberry Pi 3 (1 GB RAM):
+- Runs the 6-screen SnapNoCap UI natively in PyQt5 (~180-250 MB RAM, no Chromium!)
+- Starts a quiet background FastAPI/Uvicorn server on port 8000 ONLY so guests
+  can scan the QR Code on their phones and download their photos & 1.4x BTS GIF.
+"""
+
+from __future__ import annotations
+
+import logging
+import sys
+import threading
+
+import uvicorn
+from PyQt5.QtGui import QFont
+from PyQt5.QtWidgets import QApplication
+
+from app.config import load_config
+from app.desktop.main_window import SnapNoCapWindow
+from app.desktop.theme import load_app_fonts
+from app.main import create_app
+
+logger = logging.getLogger("photobooth.desktop")
+
+
+def _start_background_qr_server(fastapi_app, host: str, port: int) -> uvicorn.Server:
+    config = uvicorn.Config(fastapi_app, host=host, port=port, log_level="warning")
+    server = uvicorn.Server(config)
+    thread = threading.Thread(target=server.run, daemon=True, name="qr-gallery-server")
+    thread.start()
+    return server
+
+
+def main() -> None:
+    cfg = load_config()
+    fastapi_app = create_app(config=cfg)
+    runtime = fastapi_app.state.runtime
+
+    # Start background FastAPI server for mobile QR gallery (/s/{session_id} & /media/)
+    qr_server = _start_background_qr_server(fastapi_app, cfg.server.host, cfg.server.port)
+    logger.info("Background QR gallery server running on http://%s:%d", cfg.server.host, cfg.server.port)
+
+    qt_app = QApplication(sys.argv)
+    font_family = load_app_fonts()
+    qt_app.setFont(QFont(font_family, 11))
+    window = SnapNoCapWindow(runtime=runtime, start_liveview=True)
+    window.showMaximized()
+
+    exit_code = qt_app.exec_()
+    qr_server.should_exit = True
+    runtime.shutdown()
+    sys.exit(exit_code)
+
+
+if __name__ == "__main__":
+    main()

@@ -10,7 +10,8 @@ from app.config import load_config
 def main() -> None:
     cfg = load_config()
     uvicorn.run(
-        "app.main:app",
+        "app.main:create_app",
+        factory=True,
         host=cfg.server.host,
         port=cfg.server.port,
         reload=False,
