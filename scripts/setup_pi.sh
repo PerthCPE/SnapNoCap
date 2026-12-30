@@ -16,6 +16,7 @@ sudo apt-get install -y \
   python3-pip \
   python3-pyqt5 \
   python3-pyqt5.qtsvg \
+  qtwayland5 \
   libjpeg-dev \
   zlib1g-dev \
   fonts-thai-tlwg \

@@ -62,9 +62,8 @@ def _tint_rgb(img: Image.Image, color: tuple[int, int, int], alpha: float) -> Im
 
 
 def apply_filter(img: Image.Image, filter_id: str) -> Image.Image:
-    """Apply the specified color filter to a PIL Image and return an RGB copy."""
-    rgb = ImageOps.exif_transpose(img).convert("RGB")
-
+    """Apply the specified color filter to a PIL Image and return an RGB image."""
+    rgb = img if img.mode == "RGB" else img.convert("RGB")
     if filter_id == "original" or filter_id not in FILTERS:
         return rgb
 

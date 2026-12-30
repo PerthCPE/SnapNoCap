@@ -48,7 +48,21 @@ storage:
   jpeg_quality: 90
 
 cloud:
-  # "none" (Local Pi Wi-Fi/LAN only) or "s3" (Cloudflare R2, AWS S3, Supabase S3)
-  provider: "none"
-  # If cloud upload fails or offline, automatically fall back to Local Pi LAN URL
-  fallback_to_local: true
+  provider: "gdrive"
+
+  # --- Google Drive settings (used when provider: "gdrive") ---
+  # "oauth" (Personal Gmail / Google Drive — run `python scripts/auth_gdrive.py` once)
+  # or "service_account" (Google Workspace Shared Drive)
+  gdrive_auth_mode: "oauth"
+  gdrive_credentials_file: "secrets/client_secret.json"
+  gdrive_token_file: "secrets/gdrive_token.json"
+  # Optional parent folder ID in Google Drive (from the folder URL: .../folders/<FOLDER_ID>)
+  gdrive_parent_folder_id: "1nmDvuSEc5J8ALF_U6c6BI8r2uPgFh5qN"
+  # Upload all 10 individual photos in addition to framed.jpg & bts_1.4x.gif
+  gdrive_upload_individual_photos: true
+  # Share each session folder publicly (automatically disabled when gallery_web_url + gallery_hmac_secret are set)
+  gdrive_share_anyone: false
+  # Deployed Cloudflare Worker Gallery URL (e.g. "https://snapnocap-gallery.<you>.workers.dev")
+  gallery_web_url: "https://snapnocap-gallery.snapnocap.workers.dev"
+  # Shared HMAC secret (loaded from .env GALLERY_HMAC_SECRET so it is never committed to Git)
+  gallery_hmac_secret: ""

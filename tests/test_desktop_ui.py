@@ -75,3 +75,40 @@ def test_desktop_window_six_screens_and_operator_controls(tmp_path: Path):
     finally:
         win.close()
         runtime.shutdown()
+
+
+def test_desktop_v2_stickers_clamped_inside_frame_and_dev_jump(tmp_path: Path):
+    _qapp = _ensure_qapp()
+    cfg = AppConfig()
+    cfg.storage.data_dir = str(tmp_path / "sessions_v2")
+    runtime = PhotoBoothRuntime(cfg, camera=MockCamera())
+    win = SnapNoCapWindow(runtime=runtime, start_liveview=False, enable_stickers=True)
+    try:
+        assert "DECORATE" in win._pages
+
+        # Dev Page Jumper jumps straight to DECORATE & auto-populates mock photos
+        win.dev_jump_to_page("DECORATE")
+        assert win.stack.currentWidget() is win._pages["DECORATE"]
+        assert len(runtime.sessions.current.photos) == 10
+
+        # Add sticker & verify strict clamping prevents dragging outside frame bounds
+        st = win.sticker_canvas.add_sticker("crown")
+        win.sticker_canvas.move_sticker_normalized(0, -5.0, 99.0)
+        assert 0.0 < st.nx < 0.5
+        assert 0.5 < st.ny < 1.0
+
+        win.sticker_canvas.move_sticker_normalized(0, 5.0, -9.0)
+        assert 0.5 < st.nx < 1.0
+        assert 0.0 < st.ny < 0.5
+
+        # Export 300 DPI sticker overlay PNG & verify Dev jump to DONE composites it cleanly
+        layer_png = win.sticker_canvas.render_sticker_layer_png(tmp_path / "layer.png")
+        assert layer_png is not None and layer_png.exists()
+
+        win.dev_jump_to_page("DONE")
+        assert win.stack.currentWidget() is win._pages["DONE"]
+        assert runtime.storage.framed_path(runtime.sessions.current.session_id).exists()
+        assert runtime.storage.qr_path(runtime.sessions.current.session_id).exists()
+    finally:
+        win.close()
+        runtime.shutdown()

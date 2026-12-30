@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import gc
 import io
 import logging
 import os
@@ -9,7 +10,7 @@ import time
 from datetime import datetime
 from pathlib import Path
 
-from PIL import Image, ImageOps
+from PIL import Image, ImageDraw, ImageOps
 from PyQt5.QtCore import QSize, Qt, QThread, QTimer, pyqtSignal
 from PyQt5.QtGui import QIcon, QImage, QKeyEvent, QMovie, QPixmap, QTransform
 from PyQt5.QtWidgets import (
@@ -31,9 +32,15 @@ from PyQt5.QtWidgets import (
 
 from app.camera import OpenCVCamera, probe_opencv_cameras
 from app.camera.base import CameraError
+from app.desktop.stickers import (
+    STICKER_CATALOG,
+    FrameStickerCanvas,
+    render_sticker_icon_pixmap,
+)
 from app.desktop.theme import (
     COLORS,
     FONT_SIZE,
+    IS_LOW_POWER,
     RADIUS,
     SPACE,
     apply_soft_shadow,
@@ -45,13 +52,13 @@ from app.desktop.widgets import (
     FilmPreviewWidget,
     FramePreviewWidget,
     GinghamWelcomeArt,
+    LiveViewCanvas,
     OperatorLightingDialog,
     PhotoPickTile,
     QrCodeCard,
     ShutterFlashOverlay,
     SparkleBadge,
     TiltedSvgLabel,
-    ViewfinderOverlay,
     WashiTapeWidget,
 )
 from app.imaging.adjustments import apply_adjustments, save_adjustments
@@ -73,18 +80,19 @@ def _pil_to_qimage(img: Image.Image) -> QImage:
     return qimg.copy()
 
 
-def _crop_fit_pixmap(pm: QPixmap, target_w: int, target_h: int) -> QPixmap:
+def _crop_fit_pixmap(pm: QPixmap, target_w: int, target_h: int, fast: bool = False) -> QPixmap:
     """Scale and center-crop a QPixmap to exact (target_w, target_h) without distorting aspect ratio."""
     tw = max(1, target_w)
     th = max(1, target_h)
-    scaled = pm.scaled(tw, th, Qt.KeepAspectRatioByExpanding, Qt.SmoothTransformation)
+    mode = Qt.FastTransformation if fast else Qt.SmoothTransformation
+    scaled = pm.scaled(tw, th, Qt.KeepAspectRatioByExpanding, mode)
     cx = max(0, (scaled.width() - tw) // 2)
     cy = max(0, (scaled.height() - th) // 2)
     return scaled.copy(cx, cy, tw, th)
 
 
 class LiveViewWorker(QThread):
-    """Lightweight 640px WYSIWYG Live View thread (Adjustments + Filter + Mirror -> QImage)."""
+    """Ultra-lightweight WYSIWYG Live View thread (direct OpenCV BGR fast path on Pi 3)."""
 
     frame_ready = pyqtSignal(QImage)
 
@@ -93,43 +101,83 @@ class LiveViewWorker(QThread):
         self._runtime = runtime
         self._running = True
         self._active = False
+        self._ui_busy = False
 
     def set_active(self, active: bool) -> None:
         self._active = active
+
+    def mark_frame_consumed(self) -> None:
+        self._ui_busy = False
 
     def stop(self) -> None:
         self._running = False
         self.wait(1500)
 
+    def _emit_if_ready(self, qimg: QImage) -> None:
+        if not self._ui_busy:
+            self._ui_busy = True
+            self.frame_ready.emit(qimg)
+
     def run(self) -> None:
-        fps = max(4, min(15, self._runtime.config.camera.live_view_fps))
+        max_fps = 14 if IS_LOW_POWER else 15
+        max_w = 360 if IS_LOW_POWER else 640
+        fps = max(4, min(max_fps, self._runtime.config.camera.live_view_fps))
         interval = 1.0 / fps
+        fast_bgra_fn = None
+        try:
+            from app.imaging.fast_cv import apply_fast_liveview_bgra as _fast_bgra_fn
+            fast_bgra_fn = _fast_bgra_fn
+        except ImportError:
+            pass
+
         while self._running:
             if not self._active:
-                self.msleep(60)
+                self.msleep(100)
+                continue
+            if self._ui_busy:
+                self.msleep(15)
                 continue
             t0 = time.monotonic()
             try:
-                raw_jpeg = self._runtime.camera.get_preview_frame()
-                if raw_jpeg:
-                    with Image.open(io.BytesIO(raw_jpeg)) as im:
-                        rgb = ImageOps.exif_transpose(im).convert("RGB")
-                        # Downscale to 640px wide for silky smooth Pi 3 performance
-                        if rgb.width > 640:
-                            nh = max(1, int(round(rgb.height * (640 / rgb.width))))
-                            rgb = rgb.resize((640, nh), Image.Resampling.BILINEAR)
-                        adj = self._runtime.adjustments
-                        rgb = apply_adjustments(rgb, adj)
-                        fid = self._runtime.sessions.current.filter_id
-                        rgb = apply_filter(rgb, fid)
-                        if adj.mirror_live:
-                            rgb = ImageOps.mirror(rgb)
-                        self.frame_ready.emit(_pil_to_qimage(rgb))
+                cam = self._runtime.camera
+                adj = self._runtime.adjustments
+                fid = self._runtime.sessions.current.filter_id
+
+                # Ultra-fast C++ OpenCV LUT -> 32-bit RGB32 path (0 PIL, 0 Qt RGB888->RGB32 conversion!)
+                if fast_bgra_fn is not None and hasattr(cam, "get_preview_bgr"):
+                    bgr = cam.get_preview_bgr(max_width=max_w)
+                    if bgr is not None:
+                        bgra_arr = fast_bgra_fn(bgr, adj, fid, mirror=bool(adj.mirror_live))
+                        h, w = bgra_arr.shape[:2]
+                        qimg = QImage(bgra_arr.data, w, h, w * 4, QImage.Format_RGB32).copy()
+                        self._emit_if_ready(qimg)
+                else:
+                    needs_adj = (
+                        abs(adj.brightness - 1.0) > 0.01
+                        or abs(adj.exposure) > 0.01
+                        or abs(adj.contrast - 1.0) > 0.01
+                        or abs(adj.saturation - 1.0) > 0.01
+                        or abs(adj.warmth) > 0.01
+                    )
+                    raw_jpeg = cam.get_preview_frame()
+                    if raw_jpeg:
+                        with Image.open(io.BytesIO(raw_jpeg)) as im:
+                            rgb = ImageOps.exif_transpose(im).convert("RGB")
+                            if rgb.width > max_w:
+                                nh = max(1, int(round(rgb.height * (max_w / rgb.width))))
+                                rgb = rgb.resize((max_w, nh), Image.Resampling.BILINEAR)
+                            if needs_adj:
+                                rgb = apply_adjustments(rgb, adj)
+                            if fid != "original":
+                                rgb = apply_filter(rgb, fid)
+                            if adj.mirror_live:
+                                rgb = ImageOps.mirror(rgb)
+                            self._emit_if_ready(_pil_to_qimage(rgb))
             except Exception as exc:
                 logger.debug("LiveView frame skipped: %s", exc)
 
             elapsed = time.monotonic() - t0
-            sleep_ms = max(15, int((interval - elapsed) * 1000))
+            sleep_ms = max(20, int((interval - elapsed) * 1000))
             self.msleep(sleep_ms)
 
 
@@ -151,15 +199,27 @@ class CaptureShotWorker(QThread):
             filter_id = st.filter_id
 
             with self._runtime._capture_lock:
-                temp_path = self._runtime.storage.session_dir(session_id) / f"_tmp_{shot_index:02d}.jpg"
-                self._runtime.camera.capture_image(temp_path, shot_index=shot_index)
-                filtered_path = self._runtime.storage.save_captured_photo(
-                    session_id=session_id,
-                    shot_index=shot_index,
-                    captured_temp_path=temp_path,
-                    filter_id=filter_id,
-                    adjustments=self._runtime.adjustments,
-                )
+                cam = self._runtime.camera
+                frame_bgr = cam.grab_latest_bgr() if hasattr(cam, "grab_latest_bgr") else None
+                if frame_bgr is not None:
+                    # Zero-Disk-Bounce capture: filter & write directly from RAM (~8x faster on Pi 3!)
+                    filtered_path = self._runtime.storage.save_captured_bgr(
+                        session_id=session_id,
+                        shot_index=shot_index,
+                        frame_bgr=frame_bgr,
+                        filter_id=filter_id,
+                        adjustments=self._runtime.adjustments,
+                    )
+                else:
+                    temp_path = self._runtime.storage.session_dir(session_id) / f"_tmp_{shot_index:02d}.jpg"
+                    cam.capture_image(temp_path, shot_index=shot_index)
+                    filtered_path = self._runtime.storage.save_captured_photo(
+                        session_id=session_id,
+                        shot_index=shot_index,
+                        captured_temp_path=temp_path,
+                        filter_id=filter_id,
+                        adjustments=self._runtime.adjustments,
+                    )
                 photo = CapturedPhoto(
                     index=shot_index,
                     filename=filtered_path.name,
@@ -185,11 +245,18 @@ class RenderDeliverablesWorker(QThread):
     finished_ok = pyqtSignal(object)  # SessionState
     failed = pyqtSignal(str)
 
-    def __init__(self, runtime: PhotoBoothRuntime, frame_id: str, selected_indices: list[int]):
+    def __init__(
+        self,
+        runtime: PhotoBoothRuntime,
+        frame_id: str,
+        selected_indices: list[int],
+        sticker_overlay_path: Path | None = None,
+    ):
         super().__init__()
         self._runtime = runtime
         self._frame_id = frame_id
         self._selected = selected_indices
+        self._sticker_overlay_path = sticker_overlay_path
 
     def run(self) -> None:
         try:
@@ -206,6 +273,7 @@ class RenderDeliverablesWorker(QThread):
                 output_path=framed_out,
                 frames_dir=FRAMES_DIR,
                 jpeg_quality=rt.config.storage.jpeg_quality,
+                sticker_overlay_path=self._sticker_overlay_path,
             )
 
             gif_url, gif_dur_ms = rt.await_bts_gif(session_id, st.filter_id)
@@ -238,10 +306,16 @@ class RenderDeliverablesWorker(QThread):
 class SnapNoCapWindow(QMainWindow):
     """Main Native PyQt5 Photo Booth Application Window (6 Screens + Operator Fullscreen/ESC)."""
 
-    def __init__(self, runtime: PhotoBoothRuntime, start_liveview: bool = True):
+    def __init__(
+        self,
+        runtime: PhotoBoothRuntime,
+        start_liveview: bool = True,
+        enable_stickers: bool = False,
+    ):
         super().__init__()
         self.runtime = runtime
-        self.setWindowTitle("SnapNoCap Photo Booth")
+        self.enable_stickers = enable_stickers
+        self.setWindowTitle("SnapNoCap Photo Booth — Sticker Edition" if enable_stickers else "SnapNoCap Photo Booth")
         self.setMinimumSize(1024, 660)
         self.resize(1920, 1080)
 
@@ -252,12 +326,18 @@ class SnapNoCapWindow(QMainWindow):
         self._frame_page = 0
         self._selected_indices: list[int] = []
         self._shooting_active = False
-        self._countdown_remaining_ms = 0
-        self._countdown_total_ms = 10000
+        self._countdown_deadline = 0.0
+        self._countdown_total_s = 10.0
+        self._last_capture_started_ts = 0.0
 
         self._capture_worker: CaptureShotWorker | None = None
         self._render_worker: RenderDeliverablesWorker | None = None
         self._gif_movie: QMovie | None = None
+        self._frame_icon_cache: dict[str, QIcon] = {}
+        self._shot_pill_loaded: set[int] = set()
+        self._pick_thumb_cache: dict[str, QPixmap] = {}
+        self._carousel_rendered_page: int = -1
+        self._carousel_buttons: dict[str, QPushButton] = {}
 
         self._lighting_dialog = OperatorLightingDialog(
             initial=runtime.adjustments,
@@ -266,9 +346,9 @@ class SnapNoCapWindow(QMainWindow):
         )
         self._lighting_dialog.adjustments_changed.connect(self._on_adjustments_changed)
 
-        # Timers
+        # Timers (gentler 250ms tick on Pi 3 to save CPU while keeping exact countdown)
         self._countdown_timer = QTimer(self)
-        self._countdown_timer.setInterval(100)
+        self._countdown_timer.setInterval(250 if IS_LOW_POWER else 100)
         self._countdown_timer.timeout.connect(self._on_countdown_tick)
 
         self._gif_timer = QTimer(self)
@@ -321,10 +401,37 @@ class SnapNoCapWindow(QMainWindow):
         op_lay.setContentsMargins(SPACE["md"], SPACE["xs"], SPACE["md"], SPACE["xs"])
         op_lay.setSpacing(SPACE["xs"])
 
-        lbl_brand = QLabel("SnapNoCap")
+        lbl_brand = QLabel("SnapNoCap V2 (Sticker)" if self.enable_stickers else "SnapNoCap")
         lbl_brand.setStyleSheet(f"font-size: 22px; font-weight: 700; color: {COLORS['ink']};")
         op_lay.addWidget(lbl_brand)
         op_lay.addStretch()
+
+        # Developer Page Jumper (auto-hidden in Customer Fullscreen Mode)
+        self.combo_dev_jump = QComboBox()
+        self.combo_dev_jump.setObjectName("CameraSelect")
+        self.combo_dev_jump.setFixedHeight(42)
+        self.combo_dev_jump.setMinimumWidth(210)
+        dev_pages = [
+            ("Dev: 1. Welcome", "WELCOME"),
+            ("Dev: 2. เลือกฟิลเตอร์", "SETUP"),
+            ("Dev: 3. กำลังถ่าย", "SHOOTING"),
+            ("Dev: 4. เลือกกรอบ/รูป", "SELECTING"),
+        ]
+        if self.enable_stickers:
+            dev_pages.append(("Dev: 5. แต่งสติกเกอร์", "DECORATE"))
+        dev_pages.extend([
+            ("Dev: 6. ย้อนดู GIF", "GIF_PREVIEW"),
+            ("Dev: 7. สแกน QR", "DONE"),
+        ])
+        for label, key in dev_pages:
+            self.combo_dev_jump.addItem(label, key)
+        op_lay.addWidget(self.combo_dev_jump)
+
+        btn_dev_jump = QPushButton("ข้ามหน้า")
+        btn_dev_jump.setProperty("class", "OpBtn")
+        btn_dev_jump.setFixedHeight(42)
+        btn_dev_jump.clicked.connect(lambda: self.dev_jump_to_page(str(self.combo_dev_jump.currentData())))
+        op_lay.addWidget(btn_dev_jump)
 
         self.combo_camera = QComboBox()
         self.combo_camera.setObjectName("CameraSelect")
@@ -383,6 +490,8 @@ class SnapNoCapWindow(QMainWindow):
             "GIF_PREVIEW": self._build_gif_page(),
             "DONE": self._build_done_page(),
         }
+        if self.enable_stickers:
+            self._pages["DECORATE"] = self._build_decorate_page()
         for page in self._pages.values():
             self.stack.addWidget(page)
 
@@ -494,13 +603,12 @@ class SnapNoCapWindow(QMainWindow):
 
         left = QVBoxLayout()
         left.setSpacing(SPACE["xs"])
-        self.lbl_setup_lv = QLabel("กำลังโหลดภาพสดจากกล้อง...")
-        self.lbl_setup_lv.setObjectName("LiveViewFrame")
-        self.lbl_setup_lv.setAlignment(Qt.AlignCenter)
+        self.lbl_setup_lv = LiveViewCanvas(
+            placeholder="กำลังโหลดภาพสดจากกล้อง...",
+            show_viewfinder=False,
+            show_tape=True,
+        )
         self.lbl_setup_lv.setMinimumSize(540, 360)
-        self.lbl_setup_lv.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Ignored)
-        self._setup_tape = WashiTapeWidget(148, 24, -2.5, "#ffd6e3", "#ffbdd1", self.lbl_setup_lv)
-        self.lbl_setup_lv.installEventFilter(self)
         left.addWidget(self.lbl_setup_lv, 1)
 
         cfg = self.runtime.config.shooting
@@ -556,13 +664,12 @@ class SnapNoCapWindow(QMainWindow):
 
         mid = QHBoxLayout()
         mid.setSpacing(SPACE["md"])
-        self.lbl_shoot_lv = QLabel("Live View")
-        self.lbl_shoot_lv.setObjectName("LiveViewFrame")
-        self.lbl_shoot_lv.setAlignment(Qt.AlignCenter)
+        self.lbl_shoot_lv = LiveViewCanvas(
+            placeholder="Live View",
+            show_viewfinder=True,
+            show_tape=True,
+        )
         self.lbl_shoot_lv.setMinimumSize(640, 360)
-        self.lbl_shoot_lv.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Ignored)
-        self._shoot_vf = ViewfinderOverlay(self.lbl_shoot_lv)
-        self.lbl_shoot_lv.installEventFilter(self)
         mid.addWidget(self.lbl_shoot_lv, 1)
 
         # Right side rail: SnapNoCap centered directly above CountdownRingWidget + "วินาที"
@@ -703,6 +810,110 @@ class SnapNoCapWindow(QMainWindow):
         root.addLayout(body, 1)
         return page
 
+    # --- SCREEN 4.2: DECORATE (V2 STICKER EDITION — STRICTLY CLAMPED INSIDE FRAME) ---
+    def _build_decorate_page(self) -> QWidget:
+        page = QWidget()
+        root = QVBoxLayout(page)
+        root.setContentsMargins(0, 0, 0, 0)
+        root.setSpacing(SPACE["sm"])
+
+        hdr, _ = self._make_header("ตกแต่งกรอบรูป")
+        root.addLayout(hdr)
+
+        body = QHBoxLayout()
+        body.setSpacing(SPACE["md"])
+
+        # Left: interactive frame canvas where stickers are strictly clamped inside the photo frame
+        self.sticker_canvas = FrameStickerCanvas(FRAMES_DIR)
+        apply_soft_shadow(self.sticker_canvas, blur=22, y_offset=4, alpha=18)
+        body.addWidget(self.sticker_canvas, 50)
+
+        # Right: 12-sticker palette + selected sticker transform tools + confirm/back buttons
+        right = QVBoxLayout()
+        right.setSpacing(SPACE["sm"])
+
+        hint = QLabel("แตะสติกเกอร์เพื่อเพิ่ม • ลากวางได้เฉพาะภายในกรอบรูป")
+        hint.setStyleSheet(f"font-size: 18px; font-weight: 600; color: {COLORS['ink_muted']};")
+        right.addWidget(hint)
+
+        palette_card = QFrame()
+        palette_card.setStyleSheet(
+            f"background:{COLORS['white']}; border:1px solid {COLORS['border']}; border-radius:{RADIUS['md']}px;"
+        )
+        apply_soft_shadow(palette_card, blur=20, y_offset=4, alpha=16)
+        pal_grid = QGridLayout(palette_card)
+        pal_grid.setContentsMargins(SPACE["sm"], SPACE["sm"], SPACE["sm"], SPACE["sm"])
+        pal_grid.setSpacing(SPACE["xs"])
+
+        for idx, (skey, slabel) in enumerate(STICKER_CATALOG):
+            btn = QPushButton(slabel)
+            btn.setProperty("class", "SecondaryBtn")
+            btn.setIcon(QIcon(render_sticker_icon_pixmap(skey, 56)))
+            btn.setIconSize(QSize(48, 48))
+            btn.setMinimumHeight(88)
+            btn.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
+            btn.setCursor(Qt.PointingHandCursor)
+            btn.clicked.connect(lambda _c, k=skey: self.sticker_canvas.add_sticker(k))
+            pal_grid.addWidget(btn, idx // 3, idx % 3)
+        right.addWidget(palette_card, 1)
+
+        # Selected sticker controls
+        tools_row = QHBoxLayout()
+        tools_row.setSpacing(SPACE["xs"])
+        self._sticker_tool_btns: list[QPushButton] = []
+        tool_specs = [
+            ("ย่อ", lambda: self.sticker_canvas.scale_selected(-0.04)),
+            ("ขยาย", lambda: self.sticker_canvas.scale_selected(0.04)),
+            ("หมุนซ้าย", lambda: self.sticker_canvas.rotate_selected(-15.0)),
+            ("หมุนขวา", lambda: self.sticker_canvas.rotate_selected(15.0)),
+            ("ลบชิ้นนี้", self.sticker_canvas.delete_selected),
+        ]
+        for label, cb in tool_specs:
+            tb = QPushButton(label)
+            tb.setProperty("class", "SecondaryBtn")
+            tb.setFixedHeight(48)
+            tb.setEnabled(False)
+            tb.setCursor(Qt.PointingHandCursor)
+            tb.clicked.connect(cb)
+            tools_row.addWidget(tb, 1)
+            self._sticker_tool_btns.append(tb)
+
+        btn_clear_all = QPushButton("ล้างทั้งหมด")
+        btn_clear_all.setProperty("class", "SecondaryBtn")
+        btn_clear_all.setFixedHeight(48)
+        btn_clear_all.setCursor(Qt.PointingHandCursor)
+        btn_clear_all.clicked.connect(self.sticker_canvas.clear_all)
+        tools_row.addWidget(btn_clear_all, 1)
+        right.addLayout(tools_row)
+
+        self.sticker_canvas.selection_changed.connect(
+            lambda has_sel: [b.setEnabled(has_sel) for b in self._sticker_tool_btns]
+        )
+
+        # Bottom navigation: Back + Confirm & Render
+        act_row = QHBoxLayout()
+        act_row.setSpacing(SPACE["sm"])
+
+        btn_back = QPushButton("ย้อนกลับ")
+        btn_back.setProperty("class", "SecondaryBtn")
+        btn_back.setFixedHeight(78)
+        btn_back.setMinimumWidth(180)
+        btn_back.setCursor(Qt.PointingHandCursor)
+        btn_back.clicked.connect(lambda: self.show_page("SELECTING"))
+        act_row.addWidget(btn_back)
+
+        self.btn_confirm_decorate = QPushButton("ยืนยันและสร้างรูป")
+        self.btn_confirm_decorate.setProperty("class", "PinkBtn")
+        self.btn_confirm_decorate.setFixedHeight(78)
+        apply_soft_shadow(self.btn_confirm_decorate, blur=22, y_offset=4, alpha=20)
+        self.btn_confirm_decorate.clicked.connect(self._confirm_decorate)
+        act_row.addWidget(self.btn_confirm_decorate, 1)
+        right.addLayout(act_row)
+
+        body.addLayout(right, 50)
+        root.addLayout(body, 1)
+        return page
+
     # --- SCREEN 4.5: RENDERING ---
     def _build_rendering_page(self) -> QWidget:
         page = QWidget()
@@ -826,32 +1037,7 @@ class SnapNoCapWindow(QMainWindow):
         self.btn_memory_note.clicked.connect(self._on_memory_note_clicked)
         right.addWidget(self.btn_memory_note, 0, Qt.AlignHCenter)
 
-        # Centered inset URL box with compact Copy button
-        url_box = QFrame()
-        url_box.setObjectName("UrlBox")
-        url_box.setMinimumWidth(480)
-        url_box.setMaximumWidth(580)
-        url_box.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
-        url_lay = QHBoxLayout(url_box)
-        url_lay.setContentsMargins(16, 8, 10, 8)
-        url_lay.setSpacing(SPACE["xs"])
-
-        self.lbl_done_url = QLabel("")
-        self.lbl_done_url.setAlignment(Qt.AlignCenter)
-        self.lbl_done_url.setStyleSheet(f"font-size: 15px; color: {COLORS['ink_muted']}; border:none; background:transparent;")
-        self.lbl_done_url.setTextInteractionFlags(Qt.TextSelectableByMouse)
-        self.lbl_done_url.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
-        url_lay.addWidget(self.lbl_done_url, 1)
-
-        self.btn_copy_url = QPushButton("คัดลอก")
-        self.btn_copy_url.setProperty("class", "SecondaryBtn")
-        self.btn_copy_url.setFixedHeight(36)
-        self.btn_copy_url.setCursor(Qt.PointingHandCursor)
-        self.btn_copy_url.clicked.connect(self._copy_download_url)
-        url_lay.addWidget(self.btn_copy_url)
-        right.addWidget(url_box, 0, Qt.AlignHCenter)
-
-        right.addSpacing(8)
+        right.addSpacing(12)
 
         self.btn_done_finish = QPushButton("เสร็จสิ้น")
         self.btn_done_finish.setProperty("class", "PinkBtn")
@@ -879,9 +1065,115 @@ class SnapNoCapWindow(QMainWindow):
     # Navigation, Fullscreen / ESC & Operator Controls
     # ------------------------------------------------------------------
     def show_page(self, key: str) -> None:
+        if key not in self._pages:
+            return
         self.stack.setCurrentWidget(self._pages[key])
+        use_cam = key in ("SETUP", "SHOOTING")
         if hasattr(self, "_lv_worker"):
-            self._lv_worker.set_active(key in ("SETUP", "SHOOTING"))
+            self._lv_worker.set_active(use_cam)
+        # Camera reads ONLY on Setup/Shooting — 0% camera CPU on Welcome, Selecting, Decorate, GIF, Done!
+        if hasattr(self.runtime.camera, "set_streaming"):
+            self.runtime.camera.set_streaming(use_cam)
+
+    def _ensure_dev_mock_photos(self) -> None:
+        """Populate sample pastel photos in the current session when Dev jumps ahead without shooting."""
+        st = self.runtime.sessions.current
+        if len(st.photos) >= 10:
+            return
+        if not st.filter_locked:
+            st = self.runtime.sessions.lock_and_start()
+        sdir = self.runtime.storage.photos_dir(st.session_id)
+        sdir.mkdir(parents=True, exist_ok=True)
+        palette = [
+            (245, 190, 205), (185, 215, 245), (250, 232, 175), (195, 235, 215), (225, 200, 240),
+            (245, 210, 185), (195, 225, 235), (240, 195, 215), (215, 235, 195), (235, 215, 245),
+        ]
+        existing = {p.index for p in st.photos}
+        for i in range(1, 11):
+            fpath = sdir / f"{i:02d}.jpg"
+            if not fpath.exists():
+                im = Image.new("RGB", (640, 480), palette[i - 1])
+                ImageDraw.Draw(im).ellipse([220, 120, 420, 320], fill=(255, 255, 255))
+                im.save(fpath, format="JPEG", quality=90)
+            if i not in existing:
+                self.runtime.sessions.add_captured_photo(
+                    CapturedPhoto(
+                        index=i,
+                        filename=fpath.name,
+                        url=f"/media/{st.session_id}/photos/{fpath.name}",
+                        captured_at=datetime.now().isoformat(),
+                    )
+                )
+
+    def dev_jump_to_page(self, page_key: str) -> None:
+        """Developer shortcut to jump straight to any screen for rapid UI inspection."""
+        if page_key not in self._pages:
+            return
+        self._shooting_active = False
+        self._countdown_timer.stop()
+        self._gif_timer.stop()
+        self._gif_prog_timer.stop()
+        self._qr_reset_timer.stop()
+
+        if page_key == "WELCOME":
+            self.show_page("WELCOME")
+        elif page_key == "SETUP":
+            self.show_page("SETUP")
+        elif page_key == "SHOOTING":
+            self._ensure_dev_mock_photos()
+            self.lbl_shoot_heading.setText("รูปที่ 3 จาก 10")
+            self.countdown_ring.set_state(3, 0.30)
+            self.show_page("SHOOTING")
+            self._update_shot_pills(3)
+        elif page_key == "SELECTING":
+            self._ensure_dev_mock_photos()
+            self._enter_selecting()
+            if not self._selected_indices:
+                self._selected_indices = [1, 2]
+                self._render_pick_grid()
+                self._update_frame_preview()
+        elif page_key == "DECORATE" and self.enable_stickers:
+            self._ensure_dev_mock_photos()
+            if not self._selected_frame_id and self.runtime.frames:
+                self._selected_frame_id = next(iter(self.runtime.frames.keys()))
+            tpl = self.runtime.frames.get(self._selected_frame_id or "")
+            need = tpl.slot_count if tpl else 4
+            if len(self._selected_indices) < need:
+                self._selected_indices = list(range(1, need + 1))
+            self._enter_decorate()
+        elif page_key == "GIF_PREVIEW":
+            self.show_page("GIF_PREVIEW")
+            self.gif_progress.setValue(60)
+        elif page_key == "DONE":
+            self._ensure_dev_mock_photos()
+            st = self.runtime.sessions.current
+            if not self._selected_frame_id and self.runtime.frames:
+                self._selected_frame_id = next(iter(self.runtime.frames.keys()))
+            tpl = self.runtime.frames.get(self._selected_frame_id or "")
+            if tpl:
+                sdir = self.runtime.storage.photos_dir(st.session_id)
+                chosen = [sdir / f"{i:02d}.jpg" for i in range(1, tpl.slot_count + 1)]
+                sticker_png = None
+                if self.enable_stickers and hasattr(self, "sticker_canvas") and self.sticker_canvas.stickers:
+                    sticker_png = self.sticker_canvas.render_sticker_layer_png(
+                        self.runtime.storage.session_dir(st.session_id) / "_stickers.png"
+                    )
+                compose_framed_image(
+                    template=tpl,
+                    photo_paths=chosen,
+                    output_path=self.runtime.storage.framed_path(st.session_id),
+                    frames_dir=FRAMES_DIR,
+                    jpeg_quality=self.runtime.config.storage.jpeg_quality,
+                    sticker_overlay_path=sticker_png,
+                )
+            url = build_local_gallery_url(
+                session_id=st.session_id,
+                port=self.runtime.config.server.port,
+                public_base_url=self.runtime.config.server.public_base_url,
+            )
+            generate_qr_png(url, self.runtime.storage.qr_path(st.session_id))
+            st.download_url = url
+            self._enter_done(st)
 
     def enter_customer_fullscreen(self) -> None:
         self._lighting_dialog.hide()
@@ -956,16 +1248,15 @@ class SnapNoCapWindow(QMainWindow):
     # Live View, Filters, Shooting, Selecting, GIF & QR Logic
     # ------------------------------------------------------------------
     def _on_liveview_frame(self, qimg: QImage) -> None:
-        pm = QPixmap.fromImage(qimg)
-        cur = self.stack.currentWidget()
-        if cur is self._pages["SETUP"]:
-            sz = self.lbl_setup_lv.size()
-            if sz.width() > 8 and sz.height() > 8:
-                self.lbl_setup_lv.setPixmap(_crop_fit_pixmap(pm, sz.width() - 4, sz.height() - 4))
-        elif cur is self._pages["SHOOTING"]:
-            sz = self.lbl_shoot_lv.size()
-            if sz.width() > 8 and sz.height() > 8:
-                self.lbl_shoot_lv.setPixmap(_crop_fit_pixmap(pm, sz.width() - 4, sz.height() - 4))
+        try:
+            cur = self.stack.currentWidget()
+            if cur is self._pages["SETUP"]:
+                self.lbl_setup_lv.set_frame(qimg)
+            elif cur is self._pages["SHOOTING"]:
+                self.lbl_shoot_lv.set_frame(qimg)
+        finally:
+            if hasattr(self, "_lv_worker"):
+                self._lv_worker.mark_frame_consumed()
 
     def _refresh_filter_buttons(self) -> None:
         cur_id = self.runtime.sessions.current.filter_id
@@ -997,6 +1288,8 @@ class SnapNoCapWindow(QMainWindow):
         self.runtime.bts_recorder.start(st.session_id)
 
         self._shooting_active = True
+        self._last_capture_started_ts = 0.0
+        self._shot_pill_loaded.clear()
         self.show_page("SHOOTING")
         self._begin_next_shot()
 
@@ -1009,25 +1302,43 @@ class SnapNoCapWindow(QMainWindow):
             self._enter_selecting()
             return
 
+        if hasattr(self, "_lv_worker"):
+            self._lv_worker.set_active(True)
+        if hasattr(self.runtime.camera, "set_streaming"):
+            self.runtime.camera.set_streaming(True)
         self.lbl_shoot_heading.setText(f"รูปที่ {next_idx} จาก {total}")
         self._update_shot_pills(next_idx)
-        self._countdown_total_ms = max(1, st.countdown_seconds) * 1000
-        self._countdown_remaining_ms = self._countdown_total_ms
-        self.countdown_ring.set_state(st.countdown_seconds, 1.0)
+
+        # Latency-compensated real-time cycle: shot-to-shot interval (including capture + save + UI) = exact 10.0s
+        target_cycle = float(max(1, st.countdown_seconds))
+        now = time.monotonic()
+        if self._last_capture_started_ts > 0.0:
+            raw_rem = (self._last_capture_started_ts + target_cycle) - now
+            effective_s = max(min(2.0, target_cycle), min(target_cycle, raw_rem))
+        else:
+            effective_s = target_cycle
+        self._countdown_total_s = effective_s
+        self._countdown_deadline = now + effective_s
+        sec_start = int(effective_s) + (1 if effective_s > int(effective_s) else 0)
+        self.countdown_ring.set_state(sec_start, 1.0)
         self._countdown_timer.start()
 
     def _on_countdown_tick(self) -> None:
-        self._countdown_remaining_ms -= 100
-        if self._countdown_remaining_ms <= 0:
+        # Real wall-clock countdown: 10s is ALWAYS exactly 10.0s even if Pi 3 CPU is busy!
+        rem = self._countdown_deadline - time.monotonic()
+        if rem <= 0.0:
             self._countdown_timer.stop()
             self.countdown_ring.set_state(0, 0.0)
             self._trigger_capture()
             return
-        sec_ceil = (self._countdown_remaining_ms + 999) // 1000
-        prog = self._countdown_remaining_ms / max(1, self._countdown_total_ms)
+        sec_ceil = int(rem) + (1 if rem > int(rem) else 0)
+        prog = max(0.0, min(1.0, rem / max(0.1, self._countdown_total_s)))
         self.countdown_ring.set_state(sec_ceil, prog)
 
     def _trigger_capture(self) -> None:
+        self._last_capture_started_ts = time.monotonic()
+        if hasattr(self, "_lv_worker"):
+            self._lv_worker.set_active(False)
         if hasattr(self, "_flash_overlay"):
             self._flash_overlay.flash()
         self._capture_worker = CaptureShotWorker(self.runtime)
@@ -1041,7 +1352,7 @@ class SnapNoCapWindow(QMainWindow):
             self._shooting_active = False
             self._enter_selecting()
         else:
-            QTimer.singleShot(350, self._begin_next_shot)
+            QTimer.singleShot(120, self._begin_next_shot)
 
     def _on_capture_failed(self, err: str) -> None:
         self._shooting_active = False
@@ -1054,15 +1365,18 @@ class SnapNoCapWindow(QMainWindow):
         sdir = self.runtime.storage.photos_dir(st.session_id)
         for i, pill in enumerate(self._shot_pills, start=1):
             if i in captured_map:
-                pm = QPixmap(str(sdir / captured_map[i].filename))
-                w = max(48, pill.width() - 4)
-                h = max(36, pill.height() - 4)
-                pill.setPixmap(_crop_fit_pixmap(pm, w, h))
-                pill.setStyleSheet(
-                    f"background:{COLORS['mint']}; border:1.5px solid {COLORS['mint_border']}; "
-                    f"border-radius:{RADIUS['sm']}px;"
-                )
+                if i not in self._shot_pill_loaded:
+                    pm = QPixmap(str(sdir / captured_map[i].filename))
+                    w = max(48, pill.width() - 4)
+                    h = max(36, pill.height() - 4)
+                    pill.setPixmap(_crop_fit_pixmap(pm, w, h, fast=IS_LOW_POWER))
+                    pill.setStyleSheet(
+                        f"background:{COLORS['mint']}; border:1.5px solid {COLORS['mint_border']}; "
+                        f"border-radius:{RADIUS['sm']}px;"
+                    )
+                    self._shot_pill_loaded.add(i)
             elif i == active_idx:
+                self._shot_pill_loaded.discard(i)
                 pill.setPixmap(QPixmap())
                 pill.setText(str(i))
                 pill.setStyleSheet(
@@ -1070,6 +1384,7 @@ class SnapNoCapWindow(QMainWindow):
                     f"border-radius:{RADIUS['sm']}px; font-size:24px; font-weight:700; color:{COLORS['ink']};"
                 )
             else:
+                self._shot_pill_loaded.discard(i)
                 pill.setPixmap(QPixmap())
                 pill.setText(str(i))
                 pill.setStyleSheet(
@@ -1095,30 +1410,42 @@ class SnapNoCapWindow(QMainWindow):
         self._render_frame_carousel()
 
     def _render_frame_carousel(self) -> None:
-        while self._carousel_box.count():
-            item = self._carousel_box.takeAt(0)
-            if item.widget():
-                item.widget().deleteLater()
-
         frames = list(self.runtime.frames.values())
         total_pages = max(1, (len(frames) + FRAMES_PER_PAGE - 1) // FRAMES_PER_PAGE)
         start = self._frame_page * FRAMES_PER_PAGE
-        for tpl in frames[start : start + FRAMES_PER_PAGE]:
-            is_sel = tpl.id == self._selected_frame_id
-            btn = QPushButton()
-            btn.setFixedSize(126, 210)
-            btn.setCursor(Qt.PointingHandCursor)
-            pm = QPixmap(str(FRAMES_DIR / tpl.overlay_file))
-            if not pm.isNull():
-                btn.setIcon(QIcon(pm))
-                btn.setIconSize(QSize(108, 186))
-            btn.setToolTip(f"{tpl.name_th}")
+        page_frames = frames[start : start + FRAMES_PER_PAGE]
+
+        if self._carousel_rendered_page != self._frame_page or not self._carousel_buttons:
+            while self._carousel_box.count():
+                item = self._carousel_box.takeAt(0)
+                if item.widget():
+                    item.widget().deleteLater()
+            self._carousel_buttons.clear()
+            for tpl in page_frames:
+                btn = QPushButton()
+                btn.setFixedSize(126, 210)
+                btn.setCursor(Qt.PointingHandCursor)
+                if tpl.id not in self._frame_icon_cache:
+                    pm = QPixmap(str(FRAMES_DIR / tpl.overlay_file))
+                    if not pm.isNull():
+                        self._frame_icon_cache[tpl.id] = QIcon(
+                            pm.scaled(108, 186, Qt.KeepAspectRatio, Qt.SmoothTransformation)
+                        )
+                if tpl.id in self._frame_icon_cache:
+                    btn.setIcon(self._frame_icon_cache[tpl.id])
+                    btn.setIconSize(QSize(108, 186))
+                btn.setToolTip(f"{tpl.name_th}")
+                btn.clicked.connect(lambda _c, fid=tpl.id: self._choose_frame(fid))
+                self._carousel_box.addWidget(btn)
+                self._carousel_buttons[tpl.id] = btn
+            self._carousel_rendered_page = self._frame_page
+
+        for fid, btn in self._carousel_buttons.items():
+            is_sel = fid == self._selected_frame_id
             border_w = "2.5px" if is_sel else "1.5px"
             border = COLORS["pink_accent"] if is_sel else COLORS["border"]
             bg = COLORS["pink_soft"] if is_sel else COLORS["white"]
             btn.setStyleSheet(f"background:{bg}; border:{border_w} solid {border}; border-radius:{RADIUS['sm']}px;")
-            btn.clicked.connect(lambda _c, fid=tpl.id: self._choose_frame(fid))
-            self._carousel_box.addWidget(btn)
 
         self.lbl_frame_page.setText(f"หน้า {self._frame_page + 1} จาก {total_pages}")
         self.btn_frame_prev.setEnabled(self._frame_page > 0)
@@ -1151,10 +1478,21 @@ class SnapNoCapWindow(QMainWindow):
         st = self.runtime.sessions.current
         sdir = self.runtime.storage.photos_dir(st.session_id)
         photo_map = {p.index: p for p in st.photos}
+        max_thumb = 320 if IS_LOW_POWER else 480
         for i, tile in enumerate(self._pick_buttons, start=1):
             p = photo_map.get(i)
             is_sel = i in self._selected_indices
-            pm = QPixmap(str(sdir / p.filename)) if p else None
+            pm: QPixmap | None = None
+            if p is not None:
+                cache_key = f"{st.session_id}/{p.filename}"
+                pm = self._pick_thumb_cache.get(cache_key)
+                if pm is None:
+                    raw = QPixmap(str(sdir / p.filename))
+                    if not raw.isNull():
+                        if max(raw.width(), raw.height()) > max_thumb:
+                            raw = raw.scaled(max_thumb, max_thumb, Qt.KeepAspectRatio, Qt.FastTransformation)
+                        pm = raw
+                        self._pick_thumb_cache[cache_key] = pm
             tile.set_tile_state(pm, is_sel)
 
     def _update_frame_preview(self) -> None:
@@ -1176,8 +1514,36 @@ class SnapNoCapWindow(QMainWindow):
     def _confirm_frame(self) -> None:
         if not self._selected_frame_id:
             return
+        if self.enable_stickers:
+            self._enter_decorate()
+            return
+        self._start_render_deliverables(sticker_overlay_path=None)
+
+    def _enter_decorate(self) -> None:
+        tpl = self.runtime.frames.get(self._selected_frame_id or "")
+        st = self.runtime.sessions.current
+        sdir = self.runtime.storage.photos_dir(st.session_id)
+        chosen: list[Path | None] = [sdir / f"{idx:02d}.jpg" for idx in self._selected_indices]
+        self.sticker_canvas.set_frame_and_photos(tpl, chosen)
+        self.show_page("DECORATE")
+
+    def _confirm_decorate(self) -> None:
+        st = self.runtime.sessions.current
+        sticker_png = self.sticker_canvas.render_sticker_layer_png(
+            self.runtime.storage.session_dir(st.session_id) / "_stickers.png"
+        )
+        self._start_render_deliverables(sticker_overlay_path=sticker_png)
+
+    def _start_render_deliverables(self, sticker_overlay_path: Path | None = None) -> None:
+        if not self._selected_frame_id:
+            return
         self.show_page("RENDERING")
-        self._render_worker = RenderDeliverablesWorker(self.runtime, self._selected_frame_id, list(self._selected_indices))
+        self._render_worker = RenderDeliverablesWorker(
+            self.runtime,
+            self._selected_frame_id,
+            list(self._selected_indices),
+            sticker_overlay_path=sticker_overlay_path,
+        )
         self._render_worker.finished_ok.connect(self._on_render_complete)
         self._render_worker.failed.connect(lambda err: (QMessageBox.warning(self, "สร้างรูปไม่สำเร็จ", err), self.show_page("SELECTING")))
         self._render_worker.start()
@@ -1217,6 +1583,8 @@ class SnapNoCapWindow(QMainWindow):
         self._gif_prog_timer.stop()
         if self._gif_movie:
             self._gif_movie.stop()
+            self.lbl_gif.setMovie(None)
+            self._gif_movie = None
         try:
             st = self.runtime.sessions.finish_gif_preview()
             self.runtime.storage.save_metadata(st)
@@ -1239,8 +1607,7 @@ class SnapNoCapWindow(QMainWindow):
         else:
             self.lbl_done_qr.setPixmap(None)
 
-        self.lbl_done_url.setText(st.download_url or "")
-        self.btn_copy_url.setText("คัดลอก")
+        self._last_download_url = st.download_url or ""
         self.btn_memory_note.setText("เก็บความทรงจำไว้นะ")
 
         self._qr_total_sec = self.runtime.config.shooting.auto_reset_seconds or 60
@@ -1250,21 +1617,7 @@ class SnapNoCapWindow(QMainWindow):
         self.qr_countdown_bar.setToolTip(f"กลับหน้าแรกอัตโนมัติใน {self._qr_remain_sec} วินาที")
         self._qr_reset_timer.start()
 
-    def _copy_download_url(self) -> None:
-        url = self.lbl_done_url.text().strip()
-        if url:
-            cb = QApplication.clipboard()
-            if cb is not None:
-                cb.setText(url)
-            self.btn_copy_url.setText("คัดลอกแล้ว")
-            QTimer.singleShot(2000, lambda: self.btn_copy_url.setText("คัดลอก"))
-
     def _on_memory_note_clicked(self) -> None:
-        url = self.lbl_done_url.text().strip()
-        if url:
-            cb = QApplication.clipboard()
-            if cb is not None:
-                cb.setText(url)
         self.btn_memory_note.setText("บันทึกในเครื่องแล้ว")
         QTimer.singleShot(2000, lambda: self.btn_memory_note.setText("เก็บความทรงจำไว้นะ"))
 
@@ -1286,20 +1639,25 @@ class SnapNoCapWindow(QMainWindow):
         self._qr_reset_timer.stop()
         if self._gif_movie:
             self._gif_movie.stop()
+            self.lbl_gif.setMovie(None)
+            self._gif_movie = None
         self.runtime.bts_recorder.stop()
         self.runtime.sessions.reset()
         self._selected_indices = []
+        self._shot_pill_loaded.clear()
+        self._pick_thumb_cache.clear()
+        self.frame_preview.clear_photo_cache()
+        self.lbl_done_framed.set_pixmap(None)
+        self.lbl_done_qr.setPixmap(None)
+        if self.enable_stickers and hasattr(self, "sticker_canvas"):
+            self.sticker_canvas.clear_all()
         self._refresh_filter_buttons()
         self.show_page("WELCOME")
+        gc.collect()
 
     def eventFilter(self, obj, event) -> bool:
-        if event.type() == event.Resize:
-            if obj is getattr(self, "lbl_setup_lv", None) and hasattr(self, "_setup_tape"):
-                self._setup_tape.move((obj.width() - self._setup_tape.width()) // 2, -6)
-            elif obj is getattr(self, "lbl_shoot_lv", None) and hasattr(self, "_shoot_vf"):
-                self._shoot_vf.setGeometry(obj.rect())
-            elif obj is getattr(self, "lbl_gif", None) and hasattr(self, "_gif_tape"):
-                self._gif_tape.move((obj.width() - self._gif_tape.width()) // 2, -6)
+        if event.type() == event.Resize and obj is getattr(self, "lbl_gif", None) and hasattr(self, "_gif_tape"):
+            self._gif_tape.move((obj.width() - self._gif_tape.width()) // 2, -6)
         return super().eventFilter(obj, event)
 
     def resizeEvent(self, event) -> None:

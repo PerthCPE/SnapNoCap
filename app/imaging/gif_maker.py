@@ -45,20 +45,42 @@ def create_bts_gif(
         indices = [round(i * step) for i in range(max_frames)]
         entries = [entries[i] for i in indices]
 
+    cv2 = None
+    fast_cv_fn = None
+    try:
+        import cv2 as _cv2
+        from app.imaging.fast_cv import apply_fast_liveview_bgr as _fast_cv_fn
+
+        cv2 = _cv2
+        fast_cv_fn = _fast_cv_fn
+    except ImportError:
+        pass
+
     pil_frames: list[Image.Image] = []
     durations_ms: list[int] = []
 
     for i, (frame_path, ts) in enumerate(entries):
-        with Image.open(frame_path) as raw:
-            img = ImageOps.exif_transpose(raw).convert("RGB")
-            if img.width > width_px:
-                new_h = max(1, int(round(img.height * (width_px / img.width))))
-                img = img.resize((width_px, new_h), Image.Resampling.LANCZOS)
-            calibrated = apply_adjustments(img, adjustments)
-            filtered = apply_filter(calibrated, filter_id)
-            # Quantize to 128-color adaptive palette for fast Pi 3 encoding & compact size
-            quantized = filtered.quantize(colors=128, method=Image.Quantize.MEDIANCUT)
-            pil_frames.append(quantized)
+        filtered: Image.Image | None = None
+        if cv2 is not None and fast_cv_fn is not None:
+            bgr = cv2.imread(str(frame_path), cv2.IMREAD_COLOR)
+            if bgr is not None and bgr.size > 0:
+                h, w = bgr.shape[:2]
+                if w > width_px:
+                    new_h = max(1, int(round(h * (width_px / w))))
+                    bgr = cv2.resize(bgr, (width_px, new_h), interpolation=cv2.INTER_LINEAR)
+                rgb_arr = fast_cv_fn(bgr, adjustments, filter_id, mirror=False)
+                filtered = Image.fromarray(rgb_arr)
+        if filtered is None:
+            with Image.open(frame_path) as raw:
+                img = raw if raw.mode == "RGB" else raw.convert("RGB")
+                if img.width > width_px:
+                    new_h = max(1, int(round(img.height * (width_px / img.width))))
+                    img = img.resize((width_px, new_h), Image.Resampling.BILINEAR)
+                calibrated = apply_adjustments(img, adjustments)
+                filtered = apply_filter(calibrated, filter_id)
+
+        quantized = filtered.quantize(colors=96, method=Image.Quantize.FASTOCTREE)
+        pil_frames.append(quantized)
 
         if i + 1 < len(entries):
             delta_s = max(0.05, entries[i + 1][1] - ts)
@@ -80,7 +102,7 @@ def create_bts_gif(
         append_images=pil_frames[1:],
         duration=durations_ms,
         loop=0,
-        optimize=True,
+        optimize=False,
         disposal=2,
     )
     total_duration_ms = sum(durations_ms)

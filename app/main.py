@@ -88,16 +88,32 @@ class BtsRecorder:
         width_px = self._config.bts_gif.width_px
         max_raw_frames = self._config.bts_gif.max_frames * 2
         frame_num = 0
+        cv2 = None
+        try:
+            import cv2 as _cv2
+            cv2 = _cv2
+        except ImportError:
+            pass
 
         while not self._stop_event.is_set() and frame_num < max_raw_frames:
             t0 = time.monotonic()
             try:
-                jpeg = self._camera.get_preview_frame()
-                if jpeg:
-                    frame_num += 1
-                    saved = self._storage.save_bts_frame(session_id, jpeg, frame_num, width_px)
-                    with self._lock:
-                        self._entries.append((saved, t0))
+                # Fast zero-PIL path when using OpenCV camera (eliminates JPEG decode+re-encode during shooting)
+                if cv2 is not None and hasattr(self._camera, "get_preview_bgr"):
+                    bgr = self._camera.get_preview_bgr(max_width=width_px)
+                    if bgr is not None:
+                        frame_num += 1
+                        dest = self._storage.bts_dir(session_id) / f"bts_{frame_num:04d}.jpg"
+                        cv2.imwrite(str(dest), bgr, [int(cv2.IMWRITE_JPEG_QUALITY), 72])
+                        with self._lock:
+                            self._entries.append((dest, t0))
+                else:
+                    jpeg = self._camera.get_preview_frame()
+                    if jpeg:
+                        frame_num += 1
+                        saved = self._storage.save_bts_frame(session_id, jpeg, frame_num, width_px)
+                        with self._lock:
+                            self._entries.append((saved, t0))
             except Exception as exc:
                 logger.debug("BTS frame capture skipped: %s", exc)
 

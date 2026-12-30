@@ -30,5 +30,8 @@ class BaseCamera(ABC):
     def capture_image(self, output_path: Path, shot_index: int = 1) -> Path:
         """Trigger the shutter and download the full-res JPEG to output_path."""
 
+    def set_streaming(self, active: bool) -> None:
+        """Enable or pause continuous background camera reading (0% CPU outside Setup/Shooting)."""
+
     def close(self) -> None:
         """Optional cleanup on server shutdown."""

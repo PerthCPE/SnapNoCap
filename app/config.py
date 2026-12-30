@@ -51,14 +51,25 @@ class StorageConfig(BaseModel):
 
 
 class CloudConfig(BaseModel):
-    provider: Literal["none", "s3"] = "none"
+    provider: Literal["none", "s3", "gdrive"] = "none"
     fallback_to_local: bool = True
+    # S3 / Cloudflare R2 / Supabase S3 settings
     endpoint_url: str = ""
     bucket_name: str = ""
     access_key_id: str = ""
     secret_access_key: str = ""
     region: str = "auto"
     public_base_url: str = ""
+    # Google Drive settings (supports both OAuth 2.0 and Service Account)
+    gdrive_auth_mode: Literal["oauth", "service_account"] = "oauth"
+    gdrive_credentials_file: str = "secrets/client_secret.json"
+    gdrive_token_file: str = "secrets/gdrive_token.json"
+    gdrive_parent_folder_id: str = ""
+    gdrive_upload_individual_photos: bool = True
+    gdrive_share_anyone: bool = True
+    # Private Cloudflare Worker Gallery (keeps Google Drive 100% private + HMAC-signed per-session links)
+    gallery_web_url: str = ""
+    gallery_hmac_secret: str = ""
 
 
 class AppConfig(BaseModel):
@@ -97,7 +108,7 @@ def load_config(config_path: Path | str | None = None) -> AppConfig:
         cfg.shooting.total_shots = int(env_shots)
 
     if env_provider := os.getenv("CLOUD_PROVIDER"):
-        if env_provider in ("none", "s3"):
+        if env_provider in ("none", "s3", "gdrive"):
             cfg.cloud.provider = env_provider  # type: ignore[assignment]
     cfg.cloud.endpoint_url = os.getenv("S3_ENDPOINT_URL", cfg.cloud.endpoint_url)
     cfg.cloud.bucket_name = os.getenv("S3_BUCKET_NAME", cfg.cloud.bucket_name)
@@ -108,6 +119,22 @@ def load_config(config_path: Path | str | None = None) -> AppConfig:
     cfg.cloud.region = os.getenv("S3_REGION", cfg.cloud.region)
     cfg.cloud.public_base_url = os.getenv(
         "S3_PUBLIC_BASE_URL", cfg.cloud.public_base_url
+    )
+    if env_gd_auth := os.getenv("GDRIVE_AUTH_MODE"):
+        if env_gd_auth in ("oauth", "service_account"):
+            cfg.cloud.gdrive_auth_mode = env_gd_auth  # type: ignore[assignment]
+    cfg.cloud.gdrive_credentials_file = os.getenv(
+        "GDRIVE_CREDENTIALS_FILE", cfg.cloud.gdrive_credentials_file
+    )
+    cfg.cloud.gdrive_token_file = os.getenv(
+        "GDRIVE_TOKEN_FILE", cfg.cloud.gdrive_token_file
+    )
+    cfg.cloud.gdrive_parent_folder_id = os.getenv(
+        "GDRIVE_PARENT_FOLDER_ID", cfg.cloud.gdrive_parent_folder_id
+    )
+    cfg.cloud.gallery_web_url = os.getenv("GALLERY_WEB_URL", cfg.cloud.gallery_web_url)
+    cfg.cloud.gallery_hmac_secret = os.getenv(
+        "GALLERY_HMAC_SECRET", cfg.cloud.gallery_hmac_secret
     )
     if env_pub := os.getenv("PHOTOBOOTH_PUBLIC_BASE_URL"):
         cfg.server.public_base_url = env_pub

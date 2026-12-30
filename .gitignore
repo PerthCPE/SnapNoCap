@@ -4,6 +4,14 @@
 .env
 .env.*
 !.env.example
+.dev.vars
+.wrangler/
+node_modules/
+secrets/
+client_secret*.json
+credentials.json
+service_account*.json
+*gdrive_token*.json
 
 # =============================================================================
 # Python Virtual Environments & Caches

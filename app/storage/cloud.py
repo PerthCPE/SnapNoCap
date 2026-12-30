@@ -1,4 +1,4 @@
-"""Pluggable Cloud Uploader (S3 / Cloudflare R2 / Supabase S3) with Local LAN Fallback."""
+"""Pluggable Cloud Uploader (Google Drive / S3 / Cloudflare R2) with Local LAN Fallback."""
 
 from __future__ import annotations
 
@@ -7,6 +7,7 @@ import mimetypes
 from pathlib import Path
 
 from app.config import AppConfig
+from app.storage.gdrive import is_gdrive_configured, upload_session_to_gdrive
 
 logger = logging.getLogger(__name__)
 
@@ -85,6 +86,8 @@ class CloudUploader:
 
     def is_enabled(self) -> bool:
         c = self._config.cloud
+        if c.provider == "gdrive":
+            return is_gdrive_configured(c)
         return (
             c.provider == "s3"
             and bool(c.bucket_name)
@@ -99,12 +102,27 @@ class CloudUploader:
         session_dir: Path,
         local_gallery_url: str,
     ) -> tuple[str, str]:
-        """Upload session assets to Cloud if enabled; fall back to local LAN URL on failure.
+        """Upload session assets to Cloud (Google Drive or S3) if enabled; fall back to local LAN URL on failure.
 
         Returns (download_url, delivery_mode) where delivery_mode is 'cloud' or 'local'.
         """
         if not self.is_enabled():
             return local_gallery_url, "local"
+
+        if self._config.cloud.provider == "gdrive":
+            try:
+                folder_url = upload_session_to_gdrive(
+                    cloud_cfg=self._config.cloud,
+                    session_id=session_id,
+                    session_dir=session_dir,
+                )
+                return folder_url, "cloud"
+            except Exception as exc:
+                logger.warning("Google Drive upload failed for %s (%s)", session_id, exc)
+                if self._config.cloud.fallback_to_local:
+                    logger.info("Falling back to Local Pi LAN URL: %s", local_gallery_url)
+                    return local_gallery_url, "local"
+                raise
 
         try:
             import boto3  # lazy import so offline Pi boots faster

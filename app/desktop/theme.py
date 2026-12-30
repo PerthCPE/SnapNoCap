@@ -2,12 +2,20 @@
 
 from __future__ import annotations
 
+import os
+import platform
 from pathlib import Path
 
 from PyQt5.QtGui import QColor, QFont, QFontDatabase
 from PyQt5.QtWidgets import QGraphicsDropShadowEffect, QWidget
 
 FONTS_DIR = Path(__file__).resolve().parent.parent / "web" / "static" / "fonts"
+
+# Detect Raspberry Pi / low-power ARM Linux where software QGraphicsDropShadowEffect causes heavy lag
+IS_LOW_POWER = (
+    os.getenv("SNAPNOCAP_LOW_POWER", "").lower() in ("1", "true", "yes")
+    or (platform.system() == "Linux" and platform.machine().lower() in ("armv7l", "armv6l", "aarch64"))
+)
 
 # ---------------------------------------------------------------------------
 # Color Tokens (Refined Pastel Pink / Sky Blue / Butter Yellow)
@@ -90,7 +98,9 @@ def make_font(size_px: int, weight: int = QFont.Medium) -> QFont:
 
 
 def apply_soft_shadow(widget: QWidget, blur: int = 22, y_offset: int = 4, alpha: int = 20) -> None:
-    """Attach a whisper-soft drop shadow (blur ~22, offset 0,4, low alpha)."""
+    """Attach a whisper-soft drop shadow on desktop; skipped on Pi/ARM to prevent CPU blur lag."""
+    if IS_LOW_POWER:
+        return
     eff = QGraphicsDropShadowEffect(widget)
     eff.setBlurRadius(blur)
     eff.setXOffset(0)

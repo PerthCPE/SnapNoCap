@@ -483,8 +483,10 @@
 
     const dl = state.session.download_url || "";
     const linkEl = $("result-download-link");
-    linkEl.href = dl;
-    linkEl.textContent = dl;
+    if (linkEl) {
+      linkEl.href = dl;
+      linkEl.textContent = dl;
+    }
 
     let remain = state.config.auto_reset_seconds || 60;
     const hintEl = $("auto-reset-hint");
